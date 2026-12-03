@@ -53,7 +53,7 @@ api.interceptors.response.use((response) => response, async (error: AxiosError) 
   const original = error.config as RetriableRequest | undefined;
   const status = error.response?.status;
   const requestUrl = original?.url || "";
-  const isAuthFlowRequest = /\/api\/auth\/(register|signin|verify-otp|resend-otp|refresh|login)(?:\?|$)/.test(requestUrl);
+  const isAuthFlowRequest = /\/api\/auth\/(register|signin|verify-otp|resend-otp|refresh|login|forgot-password|verify-password-reset-otp|reset-password)(?:\?|$)/.test(requestUrl);
 
   if (status !== 401 || !original || original._retriedAfterRefresh || isAuthFlowRequest || !original.headers.get("Authorization")) {
     return Promise.reject(error);

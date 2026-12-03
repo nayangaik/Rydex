@@ -245,11 +245,11 @@ export async function register(req, res) {
     // 5. EMAIL CONFLICT CHECK  (4C)
     // --------------------------------------------------------
 
-    const identity = await prisma.user.findUnique({ where: { email } })
+    const identity = await prisma.identifier.findUnique({ where: { email } })
 
     if (identity) {
       const now = new Date()
-      const { id: userId, accountStatus, isVerified, deletedAt, passwordHash } = identity
+      const { id: userId, accountStatus, isVerified, deletedAt, password: passwordHash } = identity
 
       // ── CASE A — SUSPENDED / BLOCKED ────────────────────
       if (accountStatus === 'SUSPENDED' || accountStatus === 'BLOCKED') {
@@ -458,14 +458,14 @@ export async function register(req, res) {
 
     const created = await prisma.$transaction(async (tx) => {
       // Guard against concurrent signup for the same email.
-      const existing = await tx.user.findUnique({ where: { email }, select: { id: true } })
+      const existing = await tx.identifier.findUnique({ where: { email }, select: { id: true } })
       if (existing) throw new Error('EMAIL_ALREADY_REGISTERED')
 
-      const user = await tx.user.create({
+      const user = await tx.identifier.create({
         data: {
           name,
           email,
-          passwordHash:      hashedPassword,
+          password:          hashedPassword,
           passwordChangedAt: now,
           role:              'RIDER',
           isVerified:        false,

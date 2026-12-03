@@ -11,6 +11,7 @@ type Props = {
   onTogglePassword: () => void;
   onLogin: () => void;
   onSwitchToSignup: () => void;
+  onForgotPassword: () => void;
 };
 
 export function LoginForm({
@@ -23,6 +24,7 @@ export function LoginForm({
   onTogglePassword,
   onLogin,
   onSwitchToSignup,
+  onForgotPassword,
 }: Props) {
   return (
     <motion.div
@@ -74,6 +76,9 @@ export function LoginForm({
         <button onClick={onSwitchToSignup} className="font-medium text-black hover:underline">
           Sign up
         </button>
+      </p>
+      <p className="mt-3 text-center text-sm">
+        <button onClick={onForgotPassword} className="font-medium text-black hover:underline">Forgot password?</button>
       </p>
     </motion.div>
   );

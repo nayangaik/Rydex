@@ -7,6 +7,7 @@ import { useEffect } from "react";
 import { LoginForm } from "./LoginForm";
 import { OtpForm } from "./OtpForm";
 import { SignupForm } from "./SignupForm";
+import { PasswordRecoveryForm } from "./PasswordRecoveryForm";
 import { useAuthModal } from "@/hooks/useAuthModal";
 
 type Props = {
@@ -73,7 +74,18 @@ export default function AuthModal({ open, onClose }: Props) {
               </div>
 
               <AnimatePresence mode="wait">
-                {auth.step === "login" && (
+                {auth.passwordRecoveryStage && (
+                  <PasswordRecoveryForm
+                    email={auth.email}
+                    loading={auth.loading}
+                    stage={auth.passwordRecoveryStage}
+                    onSendCode={auth.sendPasswordRecoveryCode}
+                    onVerifyCode={auth.verifyPasswordRecoveryCode}
+                    onResetPassword={auth.resetPassword}
+                    onBack={() => { auth.setPasswordRecoveryStage(null); auth.switchToLogin(); }}
+                  />
+                )}
+                {!auth.passwordRecoveryStage && auth.step === "login" && (
                   <LoginForm
                     email={auth.email}
                     password={auth.password}
@@ -84,10 +96,11 @@ export default function AuthModal({ open, onClose }: Props) {
                     onTogglePassword={auth.togglePasswordVisibility}
                     onLogin={auth.handleLogin}
                     onSwitchToSignup={auth.switchToSignup}
+                    onForgotPassword={auth.startPasswordRecovery}
                   />
                 )}
 
-                {auth.step === "signup" && (
+                {!auth.passwordRecoveryStage && auth.step === "signup" && (
                   <SignupForm
                     name={auth.name}
                     email={auth.email}
@@ -101,7 +114,7 @@ export default function AuthModal({ open, onClose }: Props) {
                   />
                 )}
 
-                {auth.step === "otp" && (
+                {!auth.passwordRecoveryStage && auth.step === "otp" && (
                   <OtpForm
                     mode={auth.otpMode}
                     otp={auth.otp}

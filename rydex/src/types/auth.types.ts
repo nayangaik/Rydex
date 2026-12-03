@@ -50,6 +50,7 @@ export type AuthResponse = {
   action?: string;
   attemptsRemaining?: number;
   retryAfterSecs?: number;
+  resetToken?: string;
 };
 
 // ─── 3. Auth modal / hook internals ──────────────────────────────────────────

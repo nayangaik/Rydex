@@ -11,6 +11,7 @@
  *   - EMAIL_VERIF      + NEW_SIGNUP
  *   - EMAIL_VERIF      + ACCOUNT_ACTIVATION
  *   - ACCOUNT_RECOVERY + ACCOUNT_RECOVERY
+ *   - STEP_UP_MFA      + EXISTING_SIGNIN / ACCOUNT_RECOVERY
  *
  * The API Gateway applies request rate limits; this endpoint also enforces
  * a per-challenge resend cooldown (60 s).
@@ -137,11 +138,17 @@ export async function resendOtp(req, res) {
       originatingFlow === 'ACCOUNT_RECOVERY' &&
       originatingFlowIntent === 'CREDENTIALS_SIGNUP'
 
+    const isStepUpMfa =
+      purpose === 'STEP_UP_MFA' &&
+      ['EXISTING_SIGNIN', 'ACCOUNT_RECOVERY'].includes(originatingFlow) &&
+      originatingFlowIntent === 'CREDENTIALS_SIGNIN'
+
     if (
       !isRiskChallenge &&
       !isNewSignupEmailVerification &&
       !isAccountActivation &&
-      !isAccountRecovery
+      !isAccountRecovery &&
+      !isStepUpMfa
     ) {
       return res.status(400).json({
         success: false,
@@ -165,7 +172,7 @@ export async function resendOtp(req, res) {
     // --------------------------------------------------------
 
     const user = challenge.userId
-      ? await prisma.user.findUnique({ where: { id: challenge.userId } })
+      ? await prisma.identifier.findUnique({ where: { id: challenge.userId } })
       : null
 
     if (!isRiskChallenge && (!user || user.email !== challenge.emailNormalized)) {
@@ -197,6 +204,28 @@ export async function resendOtp(req, res) {
         return res.status(403).json({
           success: false,
           message: 'Account is not eligible for OTP resend.',
+        })
+      }
+    }
+
+    if (isStepUpMfa && originatingFlow === 'EXISTING_SIGNIN') {
+      if (user.accountStatus !== 'ACTIVE' || !user.isVerified) {
+        return res.status(403).json({
+          success: false,
+          message: 'This account is not eligible for sign-in verification.',
+        })
+      }
+    }
+
+    if (isStepUpMfa && originatingFlow === 'ACCOUNT_RECOVERY') {
+      const cutoff = user.deletedAt
+        ? new Date(user.deletedAt.getTime() + 90 * 86_400_000)
+        : null
+
+      if (user.accountStatus !== 'DELETED' || !cutoff || now >= cutoff || !user.isVerified) {
+        return res.status(403).json({
+          success: false,
+          message: 'This account is not eligible for recovery verification.',
         })
       }
     }
@@ -272,6 +301,9 @@ export async function resendOtp(req, res) {
       EMAIL_VERIF_NEW: 'Verify Your Rydex Account',
       EMAIL_VERIF_ACT: 'Activate Your Rydex Account',
       ACCOUNT_RECOVERY:'Rydex Account Recovery',
+      STEP_UP_MFA:     originatingFlow === 'ACCOUNT_RECOVERY'
+        ? 'Rydex Account Recovery Verification'
+        : 'Rydex Sign-In Verification',
     }
 
     const bodies = {
@@ -308,13 +340,22 @@ export async function resendOtp(req, res) {
           <h1>${newOtp}</h1>
           <p>This OTP expires in 10 minutes.</p>
         </div>`,
+
+      STEP_UP_MFA: `
+        <div style="font-family:Arial,sans-serif">
+          <h2>${originatingFlow === 'ACCOUNT_RECOVERY' ? 'Verify Account Recovery' : 'Verify Your Sign-In'}</h2>
+          <p>Use this OTP to complete verification.</p>
+          <h1>${newOtp}</h1>
+          <p>This OTP expires in 10 minutes.</p>
+        </div>`,
     }
 
     let subjectKey, bodyKey
     if (isRiskChallenge)             { subjectKey = 'RISK_CHALLENGE';  bodyKey = 'RISK_CHALLENGE'  }
     else if (isNewSignupEmailVerification) { subjectKey = 'EMAIL_VERIF_NEW'; bodyKey = 'EMAIL_VERIF_NEW' }
     else if (isAccountActivation)    { subjectKey = 'EMAIL_VERIF_ACT'; bodyKey = 'EMAIL_VERIF_ACT' }
-    else                              { subjectKey = 'ACCOUNT_RECOVERY';bodyKey = 'ACCOUNT_RECOVERY'}
+    else if (isAccountRecovery)       { subjectKey = 'ACCOUNT_RECOVERY'; bodyKey = 'ACCOUNT_RECOVERY' }
+    else                              { subjectKey = 'STEP_UP_MFA'; bodyKey = 'STEP_UP_MFA' }
 
     // The DB has rotated the challenge, so update the browser cookie before
     // attempting delivery. If mail delivery fails, the browser can still
@@ -341,7 +382,11 @@ export async function resendOtp(req, res) {
       message:        'A new OTP has been sent to your email.',
       nextStep:       isRiskChallenge
         ? 'RISK_OTP_VERIFICATION'
-        : isAccountRecovery
+        : isStepUpMfa
+          ? originatingFlow === 'ACCOUNT_RECOVERY'
+            ? 'ACCOUNT_RECOVERY_MFA_VERIFICATION'
+            : 'STEP_UP_MFA_VERIFICATION'
+          : isAccountRecovery
           ? 'ACCOUNT_RECOVERY_VERIFICATION'
           : 'EMAIL_VERIFICATION',
     })

@@ -87,10 +87,10 @@ export async function signin(req, res) {
   try {
     const context = getTrustedRequestContext(req)
     const now = new Date()
-    const user = await prisma.user.findUnique({
+    const user = await prisma.identifier.findUnique({
       where: { email },
       select: {
-        id: true, name: true, email: true, role: true, passwordHash: true, isVerified: true,
+        id: true, name: true, email: true, role: true, password: true, isVerified: true,
         accountStatus: true, deletedAt: true, mfaLockedUntil: true, emailVerifiedAt: true,
       },
     })
@@ -119,7 +119,7 @@ export async function signin(req, res) {
         where: { userId_deviceFingerprintHash: { userId: user.id, deviceFingerprintHash: context.fingerprint } },
       })
       if (sameDevice && !sameDevice.isRevoked && sameDevice.trustedUntil > now && user.isVerified) {
-        const restored = await prisma.user.updateMany({
+        const restored = await prisma.identifier.updateMany({
           where: { id: user.id, accountStatus: 'DELETED', deletedAt: { gte: new Date(now.getTime() - RECOVERY_WINDOW_MS) } },
           data: { accountStatus: 'ACTIVE', deletedAt: null, updatedAt: now },
         })
@@ -145,7 +145,7 @@ export async function signin(req, res) {
       return res.status(403).json({ success: false, message: 'This account cannot sign in.' })
     }
 
-    if (!user.passwordHash) {
+    if (!user.password) {
       const googleIdentity = await prisma.oauthIdentity.findFirst({ where: { userId: user.id, provider: 'GOOGLE' }, select: { id: true } })
       if (googleIdentity) return res.status(409).json({ success: false, message: 'This account uses Google sign-in.', action: 'GOOGLE_OAUTH_SIGNIN', nextStep: 'GOOGLE_OAUTH' })
       await verifyDummyPassword(password)
@@ -153,7 +153,7 @@ export async function signin(req, res) {
     }
 
     let passwordValid = false
-    try { passwordValid = await bcrypt.compare(password, user.passwordHash) } catch { /* malformed stored hash is treated as invalid */ }
+    try { passwordValid = await bcrypt.compare(password, user.password) } catch { /* malformed stored hash is treated as invalid */ }
     if (!passwordValid) {
       await writeAuthAudit({ userId: user.id, email, eventType: 'CREDENTIALS_INVALID_PASSWORD', flowIntent: 'CREDENTIALS_SIGNIN', context, metadata: { decision: 'REJECTED' } })
       return res.status(401).json({ success: false, message: GENERIC_CREDENTIAL_ERROR })

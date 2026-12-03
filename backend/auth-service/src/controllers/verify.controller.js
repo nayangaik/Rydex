@@ -147,11 +147,17 @@ export async function verifyOtp(req, res) {
       originatingFlow === 'ACCOUNT_RECOVERY' &&
       originatingFlowIntent === 'CREDENTIALS_SIGNUP'
 
+    const isStepUpMfa =
+      purpose === 'STEP_UP_MFA' &&
+      ['EXISTING_SIGNIN', 'ACCOUNT_RECOVERY'].includes(originatingFlow) &&
+      originatingFlowIntent === 'CREDENTIALS_SIGNIN'
+
     if (
       !isRiskChallenge &&
       !isNewSignupEmailVerification &&
       !isAccountActivation &&
-      !isAccountRecovery
+      !isAccountRecovery &&
+      !isStepUpMfa
     ) {
       return res.status(400).json({
         success: false,
@@ -164,7 +170,7 @@ export async function verifyOtp(req, res) {
     // --------------------------------------------------------
 
     const user = challenge.userId
-      ? await prisma.user.findUnique({ where: { id: challenge.userId } })
+      ? await prisma.identifier.findUnique({ where: { id: challenge.userId } })
       : null
 
     // Risk OTP is always pre-user (userId must be null).
@@ -211,6 +217,28 @@ export async function verifyOtp(req, res) {
       }
     }
 
+    if (isStepUpMfa && originatingFlow === 'EXISTING_SIGNIN') {
+      if (user.accountStatus !== 'ACTIVE' || !user.isVerified) {
+        return res.status(403).json({
+          success: false,
+          message: 'This account is not eligible for sign-in verification.',
+        })
+      }
+    }
+
+    if (isStepUpMfa && originatingFlow === 'ACCOUNT_RECOVERY') {
+      const recoveryCutoff = user.deletedAt
+        ? new Date(user.deletedAt.getTime() + 90 * 86_400_000)
+        : null
+
+      if (user.accountStatus !== 'DELETED' || !recoveryCutoff || now >= recoveryCutoff || !user.isVerified) {
+        return res.status(403).json({
+          success: false,
+          message: 'This account is not eligible for recovery verification.',
+        })
+      }
+    }
+
     // --------------------------------------------------------
     // 7. VERIFY OTP HASH
     // --------------------------------------------------------
@@ -253,7 +281,11 @@ export async function verifyOtp(req, res) {
             data: {
               userId:               challenge.userId,
               emailAttempted:       challenge.emailNormalized,
-              eventType:            isRiskChallenge ? 'SIGNUP_RISK_OTP_FAILED' : 'OTP_MAX_ATTEMPTS_LOCKOUT',
+              eventType: isRiskChallenge
+                ? 'SIGNUP_RISK_OTP_FAILED'
+                : isStepUpMfa
+                  ? 'STEP_UP_MFA_LOCKOUT'
+                  : 'OTP_MAX_ATTEMPTS_LOCKOUT',
               flowIntent:           'OTP_VERIFICATION',
               clientIp:             challenge.requestIp,
               deviceFingerprintHash: challenge.deviceFingerprintHash,
@@ -343,7 +375,7 @@ export async function verifyOtp(req, res) {
 
       // ── CASE B — NEW SIGN-UP / ACCOUNT ACTIVATION ───────
       if (isNewSignupEmailVerification || isAccountActivation) {
-        const verified = await tx.user.updateMany({
+        const verified = await tx.identifier.updateMany({
           where: { id: user.id, accountStatus: 'PENDING', isVerified: false },
           data:  { isVerified: true, emailVerifiedAt: now },
         })
@@ -380,6 +412,9 @@ export async function verifyOtp(req, res) {
         return {
           action:                isNewSignupEmailVerification ? 'INITIAL_AUTHENTICATION' : 'ACCOUNT_ACTIVATION',
           userId:                user.id,
+          name:                  user.name,
+          email:                 user.email,
+          role:                  user.role,
           deviceFingerprintHash: challenge.deviceFingerprintHash,
           clientIp:              challenge.requestIp,
         }
@@ -388,7 +423,7 @@ export async function verifyOtp(req, res) {
       // ── CASE C — DELETED ACCOUNT RECOVERY ───────────────
       if (isAccountRecovery) {
         // Re-check inside the transaction before committing.
-        const freshUser = await tx.user.findUnique({ where: { id: user.id } })
+        const freshUser = await tx.identifier.findUnique({ where: { id: user.id } })
         const cutoff    = freshUser?.deletedAt
           ? new Date(freshUser.deletedAt.getTime() + 90 * 86_400_000)
           : null
@@ -399,6 +434,78 @@ export async function verifyOtp(req, res) {
 
         // Keep accountStatus = DELETED. Restore only after MFA passes.
         return { action: 'ACCOUNT_RECOVERY', userId: user.id }
+      }
+
+      if (isStepUpMfa) {
+        const freshUser = await tx.identifier.findUnique({ where: { id: user.id } })
+        if (!freshUser || !freshUser.isVerified) throw new Error('ACCOUNT_NOT_ELIGIBLE_FOR_RECOVERY')
+
+        if (originatingFlow === 'ACCOUNT_RECOVERY') {
+          const recoveryCutoff = freshUser.deletedAt
+            ? new Date(freshUser.deletedAt.getTime() + 90 * 86_400_000)
+            : null
+          if (freshUser.accountStatus !== 'DELETED' || !recoveryCutoff || now >= recoveryCutoff) {
+            throw new Error('ACCOUNT_NOT_ELIGIBLE_FOR_RECOVERY')
+          }
+
+          const restored = await tx.identifier.updateMany({
+            where: {
+              id: freshUser.id,
+              accountStatus: 'DELETED',
+              deletedAt: { gte: new Date(now.getTime() - 90 * 86_400_000) },
+            },
+            data: {
+              accountStatus: 'ACTIVE',
+              deletedAt: null,
+              mfaFailedAttempts: 0,
+              mfaLastFailedAt: null,
+              mfaLockedUntil: null,
+            },
+          })
+          if (restored.count !== 1) throw new Error('ACCOUNT_NOT_ELIGIBLE_FOR_RECOVERY')
+        } else if (freshUser.accountStatus !== 'ACTIVE' || (freshUser.mfaLockedUntil && freshUser.mfaLockedUntil > now)) {
+          throw new Error('ACCOUNT_NOT_ELIGIBLE_FOR_RECOVERY')
+        } else {
+          await tx.identifier.update({
+            where: { id: freshUser.id },
+            data: { mfaFailedAttempts: 0, mfaLastFailedAt: null, mfaLockedUntil: null },
+          })
+        }
+
+        await tx.trustedDevice.upsert({
+          where: {
+            userId_deviceFingerprintHash: {
+              userId: freshUser.id,
+              deviceFingerprintHash: challenge.deviceFingerprintHash,
+            },
+          },
+          create: {
+            userId: freshUser.id,
+            deviceFingerprintHash: challenge.deviceFingerprintHash,
+            userAgent: req.get('user-agent') || 'unknown',
+            lastIp: challenge.requestIp,
+            trustedUntil: getTrustedUntil(now),
+            isInitialSignupDevice: false,
+            isRevoked: false,
+          },
+          update: {
+            userAgent: req.get('user-agent') || 'unknown',
+            lastIp: challenge.requestIp,
+            trustedUntil: getTrustedUntil(now),
+            isRevoked: false,
+            lastSeenAt: now,
+          },
+        })
+
+        return {
+          action: 'AUTHENTICATED',
+          userId: freshUser.id,
+          name: freshUser.name,
+          email: freshUser.email,
+          role: freshUser.role,
+          deviceFingerprintHash: challenge.deviceFingerprintHash,
+          clientIp: challenge.requestIp,
+        }
       }
 
       throw new Error('UNSUPPORTED_OTP_ACTION')
@@ -420,7 +527,7 @@ export async function verifyOtp(req, res) {
     }
 
     // CASE B — Email verified; create session (4H).
-    if (result.action === 'INITIAL_AUTHENTICATION' || result.action === 'ACCOUNT_ACTIVATION') {
+    if (['INITIAL_AUTHENTICATION', 'ACCOUNT_ACTIVATION', 'AUTHENTICATED'].includes(result.action)) {
       const auth = await createSessionForUser({
         userId:               result.userId,
         deviceFingerprintHash: result.deviceFingerprintHash,
@@ -433,8 +540,13 @@ export async function verifyOtp(req, res) {
 
       return res.status(200).json({
         success:     true,
-        message:     'Email verified and authentication completed.',
+        message:     result.action === 'AUTHENTICATED'
+          ? 'Verification completed and sign-in succeeded.'
+          : 'Email verified and authentication completed.',
         userId:      result.userId,
+        name:        result.name,
+        email:       result.email,
+        role:        result.role,
         accessToken: auth.accessToken,
         sessionId:   auth.sessionId,
         nextStep:    'AUTHENTICATED',

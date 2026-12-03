@@ -2,7 +2,7 @@
 
 import api from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
-import { setUserData } from "@/redux/userSlice";
+import { clearUserData, setUserData } from "@/redux/userSlice";
 import { useDispatch } from "react-redux";
 import type { AppDispatch } from "@/redux/store";
 import type { AxiosError } from "axios";
@@ -25,6 +25,8 @@ export function useAuthModal(open: boolean, onClose: () => void) {
   const [otpMode, setOtpMode] = useState<OtpMode>("EMAIL_VERIFICATION");
   const [resendSeconds, setResendSeconds] = useState(0);
   const [recoveryContinuation, setRecoveryContinuation] = useState(false);
+  const [passwordRecoveryStage, setPasswordRecoveryStage] = useState<"email" | "otp" | "password" | null>(null);
+  const [passwordResetToken, setPasswordResetToken] = useState<string | null>(null);
   const signupCredentials = useRef<SignupCredentials | null>(null);
   const otpRefs = useRef<Array<HTMLInputElement | null>>([]);
   const { setAccessToken } = useAuth();
@@ -48,6 +50,8 @@ export function useAuthModal(open: boolean, onClose: () => void) {
       signupCredentials.current = null;
       setResendSeconds(0);
       setRecoveryContinuation(false);
+      setPasswordRecoveryStage(null);
+      setPasswordResetToken(null);
     }
   }, [open]);
 
@@ -214,6 +218,40 @@ export function useAuthModal(open: boolean, onClose: () => void) {
     } finally {
       setLoading(false);
     }
+  };
+
+  const startPasswordRecovery = () => { setPasswordRecoveryStage("email"); setPasswordResetToken(null); };
+  const sendPasswordRecoveryCode = async (value: string) => {
+    const cleanEmail = value.trim().toLowerCase();
+    if (!emailPattern.test(cleanEmail)) return toast.error("Please enter a valid email.");
+    setEmail(cleanEmail); setLoading(true);
+    try {
+      const { data } = await api.post<AuthResponse>("/api/auth/forgot-password", { email: cleanEmail });
+      setPasswordRecoveryStage("otp"); toast.success(data.message || "If the account exists, a verification code has been sent.");
+    } catch (error) { toast.error(errorData(error).message || "Could not send the verification code."); }
+    finally { setLoading(false); }
+  };
+  const verifyPasswordRecoveryCode = async (code: string) => {
+    if (!/^\d{6}$/.test(code)) return toast.error("Enter the full 6-digit code.");
+    setLoading(true);
+    try {
+      const { data } = await api.post<AuthResponse>("/api/auth/verify-password-reset-otp", { email: email.trim().toLowerCase(), otp: code });
+      if (!data.resetToken) throw new Error("The server did not return a reset token.");
+      setPasswordResetToken(data.resetToken); setPasswordRecoveryStage("password"); toast.success("Email verified. Choose your new password.");
+    } catch (error) { toast.error(errorData(error).message || (error instanceof Error ? error.message : "Code verification failed.")); }
+    finally { setLoading(false); }
+  };
+  const resetPassword = async (newPassword: string) => {
+    if (newPassword.length < 8 || newPassword.length > 128) return toast.error("Password must be between 8 and 128 characters.");
+    if (!passwordResetToken) return toast.error("Please verify your email again.");
+    setLoading(true);
+    try {
+      const { data } = await api.post<AuthResponse>("/api/auth/reset-password", { reset_token: passwordResetToken, new_password: newPassword });
+      setPassword(""); setPasswordResetToken(null); setPasswordRecoveryStage(null); setStep("login");
+      setAccessToken(null); dispatch(clearUserData());
+      toast.success(data.message || "Password changed successfully. Please sign in.");
+    } catch (error) { toast.error(errorData(error).message || "Password could not be changed."); }
+    finally { setLoading(false); }
   };
 
   const handleSignUp = async () => {
@@ -438,6 +476,12 @@ export function useAuthModal(open: boolean, onClose: () => void) {
 
   return {
     step,
+    passwordRecoveryStage,
+    setPasswordRecoveryStage,
+    startPasswordRecovery,
+    sendPasswordRecoveryCode,
+    verifyPasswordRecoveryCode,
+    resetPassword,
     setStep,
     otpMode,
     resendSeconds,
