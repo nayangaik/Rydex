@@ -1,6 +1,11 @@
 import { createProxyMiddleware } from 'http-proxy-middleware'
 
 export function setupProxy(app) {
+  const timeoutMs = Number(process.env.PROXY_TIMEOUT_MS || 30_000)
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1) {
+    throw new Error('PROXY_TIMEOUT_MS must be a positive integer')
+  }
+
   const routes = [
     ['/api/auth', process.env.AUTH_SERVICE_URL || 'http://localhost:5001', 'Auth service'],
     ['/api/users', process.env.USER_SERVICE_URL || 'http://localhost:5002', 'User service'],
@@ -13,14 +18,15 @@ export function setupProxy(app) {
   ]
 
   for (const [path, target, serviceName] of routes) {
-    console.log(`[proxy] registering ${path} -> ${target}`)
     app.use(createProxyMiddleware({
       target,
       changeOrigin: true,
       pathFilter: path,
+      proxyTimeout: timeoutMs,
+      timeout: timeoutMs,
       on: {
-        error: (error, _req, res) => {
-          console.error(`[proxy:${serviceName}] upstream error:`, error.message)
+        error: (_error, _req, res) => {
+          console.error(`[proxy:${serviceName}] upstream request failed`)
           if (!res.headersSent) {
             res.status(502).json({ message: `${serviceName} unavailable. Please try again.` })
           }
