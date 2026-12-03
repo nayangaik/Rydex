@@ -1,0 +1,99 @@
+// ============================================================
+// booking-service — Prisma Schema
+// Schema:   booking (PostgreSQL schema isolation)
+// DB:       rydex   (single PostgreSQL instance, shared with all services)
+// Output:   ../src/generated/prisma
+//
+// STRICT RULE: Never use Prisma @relation to reference models in other schemas.
+// userId, vendorId, vehicleId are plain UUID scalars — resolved via HTTP calls
+// to auth-service or user-service when needed.
+//
+// Commands:
+//   cd backend/booking-service
+//   npx prisma generate       --schema prisma/schema.prisma
+//   npx prisma migrate dev    --schema prisma/schema.prisma --name init
+//   npx prisma migrate deploy --schema prisma/schema.prisma
+// ============================================================
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  // DATABASE_URL must include ?schema=booking
+  // e.g. postgresql://user:pass@localhost:5432/rydex?schema=booking
+}
+
+// ── ENUMS ────────────────────────────────────────────────────
+
+enum BookingStatus {
+  REQUESTED
+  AWAITING_PAYMENT
+  CONFIRMED
+  STARTED
+  COMPLETED
+  CANCELLED
+  REJECTED
+  EXPIRED
+
+  @@map("booking_status")
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  CASH
+  FAILED
+
+  @@map("payment_status")
+}
+
+// ── MODELS ───────────────────────────────────────────────────
+
+model Booking {
+  id     String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  // ── Cross-schema references: plain UUID scalars only ──────
+  // Resolved via internal HTTP calls to auth-service / user-service / vendor-service
+  // NEVER use Prisma @relation here — no FK across schemas
+  userId    String @map("user_id")    @db.Uuid
+  vendorId  String @map("vendor_id")  @db.Uuid
+  vehicleId String @map("vehicle_id") @db.Uuid
+
+  // ── Booking details ───────────────────────────────────────
+  fare               Float
+  status             BookingStatus @default(REQUESTED)
+  pickupAddress      String        @default("") @map("pickup_address")
+  dropAddress        String        @default("") @map("drop_address")
+  pickupLocation     Json?         @map("pickup_location")
+  dropLocation       Json?         @map("drop_location")
+  userMobileNumber   String        @default("") @map("user_mobile_number")
+  driverMobileNumber String        @default("") @map("driver_mobile_number")
+
+  // ── Payment ───────────────────────────────────────────────
+  paymentStatus    PaymentStatus @default(PENDING) @map("payment_status")
+  paymentMethod    String?       @map("payment_method")
+  paymentOrderId   String?       @map("payment_order_id")
+  paymentDeadline  DateTime?     @map("payment_deadline") @db.Timestamptz(6)
+
+  // ── OTP verification for pickup / drop ───────────────────
+  pickupOtp String? @map("pickup_otp")
+  dropOtp   String? @map("drop_otp")
+
+  // ── Timestamps ────────────────────────────────────────────
+  pickupAt    DateTime? @map("pickup_at")    @db.Timestamptz(6)
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now())      @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt           @map("updated_at") @db.Timestamptz(6)
+
+  @@index([userId],    map: "idx_bookings_user_id")
+  @@index([vendorId],  map: "idx_bookings_vendor_id")
+  @@index([vehicleId], map: "idx_bookings_vehicle_id")
+  @@index([status],    map: "idx_bookings_status")
+  @@index([createdAt], map: "idx_bookings_created_at")
+  @@index([vendorId, completedAt, status], map: "idx_bookings_vendor_completed_status")
+  @@map("bookings")
+}

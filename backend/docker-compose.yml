@@ -1,40 +1,54 @@
-services:
-  auth-database:
-    image: postgres:16-alpine
-    container_name: rydex-auth-database
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: ${AUTH_POSTGRES_DB:-rydex_auth}
-      POSTGRES_USER: ${AUTH_POSTGRES_USER:-rydex_auth}
-      POSTGRES_PASSWORD: ${AUTH_POSTGRES_PASSWORD:?Set AUTH_POSTGRES_PASSWORD in .env}
-    ports:
-      - "${AUTH_POSTGRES_PORT:-5433}:5432"
-    volumes:
-      - rydex-auth-postgres-data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${AUTH_POSTGRES_USER:-rydex_auth} -d ${AUTH_POSTGRES_DB:-rydex_auth}"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
+##############################################################################
+# Rydex Backend — Local Development Docker Compose
+#
+# Architecture: Single PostgreSQL instance (`rydex` DB) with per-service schemas
+#   auth-service     → ?schema=auth
+#   user-service     → ?schema=user
+#   vendor-service   → ?schema=vendor
+#   booking-service  → ?schema=booking
+#   location-service → ?schema=location
+#   admin-service    → ?schema=admin
+#   notification-svc → ?schema=notification
+#
+# The init script creates all schemas automatically on first boot.
+##############################################################################
 
-  shared-database:
+services:
+  postgres:
     image: postgres:16-alpine
-    container_name: rydex-shared-database
+    container_name: rydex-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-rydex}
-      POSTGRES_USER: ${POSTGRES_USER:-rydex}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB:       ${POSTGRES_DB:-rydex}
+      POSTGRES_USER:     ${POSTGRES_USER:-rydex}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in backend/.env}
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - rydex-postgres-data:/var/lib/postgresql/data
+      # Init script: creates all service schemas on first boot
+      - ./init-schemas.sql:/docker-entrypoint-initdb.d/init-schemas.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-rydex} -d ${POSTGRES_DB:-rydex}"]
       interval: 5s
       timeout: 5s
       retries: 10
 
+  redis:
+    image: redis:7-alpine
+    container_name: rydex-redis
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - rydex-redis-data:/data
+    command: redis-server --save 60 1 --loglevel warning
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
 volumes:
-  rydex-auth-postgres-data:
   rydex-postgres-data:
+  rydex-redis-data:
