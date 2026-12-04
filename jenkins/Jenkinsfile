@@ -1,0 +1,199 @@
+// Monorepo pipeline for independent Auth and Gateway releases.
+// Configure the environment variables and Jenkins AWS role after infra exists.
+pipeline {
+  agent any
+  options { timestamps(); disableConcurrentBuilds(); skipDefaultCheckout(true) }
+  parameters {
+    choice(name: 'DEPLOY_ENV', choices: ['none', 'dev', 'prod'], description: 'Use none before AWS is provisioned. Production requires an approval gate.')
+  }
+  environment {
+    NODE_VERSION = '22'
+    AWS_REGION = "${env.AWS_REGION ?: ''}"
+    AWS_ACCOUNT_ID = "${env.AWS_ACCOUNT_ID ?: ''}"
+    AUTH_ECR_REPOSITORY = "${env.AUTH_ECR_REPOSITORY ?: 'rydex-auth'}"
+    GATEWAY_ECR_REPOSITORY = "${env.GATEWAY_ECR_REPOSITORY ?: 'rydex-gateway'}"
+    AUTH_ECS_CLUSTER = "${env.AUTH_ECS_CLUSTER ?: ''}"
+    AUTH_ECS_SERVICE = "${env.AUTH_ECS_SERVICE ?: ''}"
+    AUTH_TASK_FAMILY = "${env.AUTH_TASK_FAMILY ?: ''}"
+    AUTH_TASK_DEFINITION = "${env.AUTH_TASK_DEFINITION ?: ''}"
+    AUTH_CONTAINER_NAME = "${env.AUTH_CONTAINER_NAME ?: 'auth'}"
+    GATEWAY_ECS_CLUSTER = "${env.GATEWAY_ECS_CLUSTER ?: ''}"
+    GATEWAY_ECS_SERVICE = "${env.GATEWAY_ECS_SERVICE ?: ''}"
+    GATEWAY_TASK_FAMILY = "${env.GATEWAY_TASK_FAMILY ?: ''}"
+    GATEWAY_TASK_DEFINITION = "${env.GATEWAY_TASK_DEFINITION ?: ''}"
+    GATEWAY_CONTAINER_NAME = "${env.GATEWAY_CONTAINER_NAME ?: 'gateway'}"
+  }
+  stages {
+    stage('1. Checkout') {
+      steps { checkout scm; sh 'git rev-parse HEAD > .ci-commit' }
+    }
+    stage('2. Change Detection') {
+      steps {
+        script {
+          def tag = env.TAG_NAME ?: (env.BRANCH_NAME?.startsWith('auth-v') || env.BRANCH_NAME?.startsWith('gateway-v') ? env.BRANCH_NAME : '')
+          def changed = []
+          if (tag) {
+            env.RELEASE_AUTH = tag.startsWith('auth-v').toString()
+            env.RELEASE_GATEWAY = tag.startsWith('gateway-v').toString()
+            env.BUILD_AUTH = env.RELEASE_AUTH
+            env.BUILD_GATEWAY = env.RELEASE_GATEWAY
+            env.RUN_INFRA = 'false'
+            if (!(env.RELEASE_AUTH == 'true' || env.RELEASE_GATEWAY == 'true')) error("Unsupported release tag: ${tag}")
+          } else {
+            env.RELEASE_AUTH = 'false'
+            env.RELEASE_GATEWAY = 'false'
+            def base = env.CHANGE_TARGET ? "origin/${env.CHANGE_TARGET}" : (env.GIT_PREVIOUS_SUCCESSFUL_COMMIT ?: '')
+            if (!base) { sh 'git fetch --no-tags origin main'; base = 'origin/main' }
+            def diffSpec = env.CHANGE_TARGET ? "${base}...HEAD" : "${base}..HEAD"
+            changed = sh(script: "git diff --name-only ${diffSpec}", returnStdout: true).trim().split('\\n').findAll { it }
+
+            // Shared dependency consumer map. Update when imports/dependencies change.
+            def sharedConsumers = [
+              'backend/shared/internal-client/': ['auth'], // Auth imports verifyInternalRequest.
+              'backend/shared/gateway-client/': ['gateway'],
+              'backend/shared/common/': ['auth', 'gateway']
+            ]
+            def authPaths = changed.any { it.startsWith('backend/auth-service/') }
+            def gatewayPaths = changed.any { it.startsWith('backend/gateway/') }
+            sharedConsumers.each { prefix, consumers ->
+              if (changed.any { it.startsWith(prefix) }) {
+                authPaths = authPaths || consumers.contains('auth')
+                gatewayPaths = gatewayPaths || consumers.contains('gateway')
+              }
+            }
+            // Pipeline definition changes validate both; do not treat unrelated
+            // microservice source changes as Auth/Gateway changes.
+            def pipelineChanged = changed.any { it.startsWith('jenkins/') || it == 'Jenkinsfile' }
+            env.BUILD_AUTH = (authPaths || pipelineChanged).toString()
+            env.BUILD_GATEWAY = (gatewayPaths || pipelineChanged).toString()
+            env.RUN_INFRA = changed.any { it.startsWith('infra/') }.toString()
+          }
+          echo "Changed paths: ${changed.join(', ')}"
+          echo "Auth CI=${env.BUILD_AUTH}; Gateway CI=${env.BUILD_GATEWAY}; infra validation=${env.RUN_INFRA}; Auth release=${env.RELEASE_AUTH}; Gateway release=${env.RELEASE_GATEWAY}"
+        }
+      }
+    }
+    stage('3. Environment Setup') {
+      steps {
+        sh 'node --version'
+        sh 'npm --version'
+        sh 'docker --version'
+      }
+    }
+    stage('Infrastructure Validation') {
+      when { expression { env.RUN_INFRA == 'true' } }
+      steps {
+        sh 'terraform fmt -check -recursive infra'
+        echo 'Terraform validate/plan will be added when the infrastructure configuration is implemented.'
+      }
+    }
+    stage('4-12. Auth CI') {
+      when { expression { env.BUILD_AUTH == 'true' } }
+      steps {
+        dir('backend/auth-service') {
+          sh 'npm ci'
+          sh 'npm run ci:static'
+          sh 'npm run prisma:generate'
+          sh 'npm test --if-present -- --runInBand'
+          sh 'npm run ci:integration --if-present'
+          sh 'npm run build --if-present'
+          sh 'docker build --pull -t rydex-auth:${GIT_COMMIT} .'
+          sh 'docker run -d --name auth-ci -e NODE_ENV=test -e DATABASE_URL=postgresql://ci:ci@127.0.0.1:5432/ci -e OTP_HASH_SECRET=ci-placeholder -e JWT_PRIVATE_KEY=ci-placeholder -e JWT_ISSUER=ci -e JWT_AUDIENCE=ci -e EMAIL=ci@example.invalid -e EMAIL_PASS=ci-placeholder -p 15001:5001 rydex-auth:${GIT_COMMIT}'
+          sh 'for i in $(seq 1 30); do curl --fail http://127.0.0.1:15001/health && exit 0; sleep 2; done; docker logs auth-ci; exit 1'
+          sh 'docker rm -f auth-ci'
+        }
+      }
+      post { always { sh 'docker rm -f auth-ci >/dev/null 2>&1 || true'; junit allowEmptyResults: true, testResults: 'backend/auth-service/**/junit*.xml' } }
+    }
+    stage('4-12. Gateway CI') {
+      when { expression { env.BUILD_GATEWAY == 'true' } }
+      steps {
+        dir('backend/gateway') {
+          sh 'npm ci'
+          sh 'npm run ci:static'
+          sh 'npm test --if-present -- --runInBand'
+          sh 'npm run ci:integration --if-present'
+          sh 'npm run build --if-present'
+          sh 'docker build --pull -t rydex-gateway:${GIT_COMMIT} .'
+          sh 'docker run -d --name gateway-ci -e NODE_ENV=test -e AUTH_SERVICE_URL=http://127.0.0.1:1 -p 15000:5000 rydex-gateway:${GIT_COMMIT}'
+          sh 'for i in $(seq 1 30); do curl --fail http://127.0.0.1:15000/api/health && exit 0; sleep 2; done; docker logs gateway-ci; exit 1'
+          sh 'docker rm -f gateway-ci'
+        }
+      }
+      post { always { sh 'docker rm -f gateway-ci >/dev/null 2>&1 || true'; junit allowEmptyResults: true, testResults: 'backend/gateway/**/junit*.xml' } }
+    }
+    stage('12. CI Result') {
+      steps { echo "CI passed for commit ${env.GIT_COMMIT}; Auth=${env.BUILD_AUTH}; Gateway=${env.BUILD_GATEWAY}" }
+    }
+    stage('13. Release Validation') {
+      when { expression { env.TAG_NAME || env.BRANCH_NAME?.startsWith('auth-v') || env.BRANCH_NAME?.startsWith('gateway-v') || (env.BRANCH_NAME == 'main' && params.DEPLOY_ENV != 'none') } }
+      steps {
+        script {
+          def tag = env.TAG_NAME ?: env.BRANCH_NAME
+          if (tag?.startsWith('auth-v') && env.BUILD_GATEWAY == 'true') error('Auth release tag must select Auth only.')
+          if (tag?.startsWith('gateway-v') && env.BUILD_AUTH == 'true') error('Gateway release tag must select Gateway only.')
+          if (!tag?.startsWith('auth-v') && !tag?.startsWith('gateway-v') && env.BRANCH_NAME != 'main') error('Only main merges or auth-v*/gateway-v* tags can release.')
+          if (!env.AWS_REGION || !env.AWS_ACCOUNT_ID) error('AWS_REGION and AWS_ACCOUNT_ID are required to publish.')
+          if (tag?.startsWith('auth-v') || tag?.startsWith('gateway-v') || params.DEPLOY_ENV == 'prod') input message: "Approve release ${tag} after release artifact validation?", ok: 'Release'
+        }
+      }
+    }
+    stage('14. Image Tagging') {
+      when { expression { params.DEPLOY_ENV != 'none' || env.TAG_NAME || env.BRANCH_NAME?.startsWith('auth-v') || env.BRANCH_NAME?.startsWith('gateway-v') } }
+      steps { echo "Publish immutable Git SHA ${env.GIT_COMMIT} and release tag ${env.TAG_NAME ?: env.BRANCH_NAME}; retain the resolved ECR digest." }
+    }
+    stage('15. Registry Authentication') {
+      when { expression { (params.DEPLOY_ENV != 'none' || env.TAG_NAME || env.BRANCH_NAME?.startsWith('auth-v') || env.BRANCH_NAME?.startsWith('gateway-v')) && (env.BUILD_AUTH == 'true' || env.BUILD_GATEWAY == 'true') } }
+      steps { sh 'aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com"' }
+    }
+    stage('16-17. ECR Push and Digest Verification') {
+      when { expression { params.DEPLOY_ENV != 'none' || env.TAG_NAME || env.BRANCH_NAME?.startsWith('auth-v') || env.BRANCH_NAME?.startsWith('gateway-v') } }
+      steps {
+        script {
+          def registry = "${env.AWS_ACCOUNT_ID}.dkr.ecr.${env.AWS_REGION}.amazonaws.com"
+          ['AUTH': [env.BUILD_AUTH, env.AUTH_ECR_REPOSITORY], 'GATEWAY': [env.BUILD_GATEWAY, env.GATEWAY_ECR_REPOSITORY]].each { name, cfg ->
+            if (cfg[0] == 'true') {
+              def localImage = name == 'AUTH' ? 'rydex-auth' : 'rydex-gateway'
+              sh "docker tag ${localImage}:${env.GIT_COMMIT} ${registry}/${cfg[1]}:${env.GIT_COMMIT}"
+              sh "docker push ${registry}/${cfg[1]}:${env.GIT_COMMIT}"
+              def digest = sh(script: "aws ecr describe-images --region '${env.AWS_REGION}' --repository-name '${cfg[1]}' --image-ids imageTag='${env.GIT_COMMIT}' --query 'imageDetails[0].imageDigest' --output text", returnStdout: true).trim()
+              if (!digest.startsWith('sha256:')) error("Could not verify ${name} ECR digest")
+              env["${name}_IMAGE_URI"] = "${registry}/${cfg[1]}@${digest}"
+              echo "${name} image digest: ${digest}"
+            }
+          }
+        }
+      }
+    }
+    stage('18. Migration Preparation') {
+      when { expression { params.DEPLOY_ENV == 'dev' && env.BRANCH_NAME == 'main' && env.BUILD_AUTH == 'true' } }
+      steps {
+        echo 'Migration must run as a single controlled task using the Auth image and environment secrets. Configure AUTH_MIGRATION_TASK_DEFINITION after infrastructure is created.'
+        script { if (!env.AUTH_MIGRATION_TASK_DEFINITION) error('Auth migration is required but AUTH_MIGRATION_TASK_DEFINITION is not configured.') }
+      }
+    }
+    stage('19-20. Task Definition and ECS Deployment') {
+      when { expression { (env.BRANCH_NAME == 'main' && params.DEPLOY_ENV == 'dev') || env.TAG_NAME || env.BRANCH_NAME?.startsWith('auth-v') || env.BRANCH_NAME?.startsWith('gateway-v') } }
+      steps {
+        echo 'Register a task definition with the verified image digest, then update only the affected ECS service.'
+        script {
+          if (env.BUILD_AUTH == 'true' && (!env.AUTH_ECS_CLUSTER || !env.AUTH_ECS_SERVICE || !env.AUTH_TASK_DEFINITION || !env.AUTH_TASK_FAMILY)) error('Auth ECS configuration is incomplete.')
+          if (env.BUILD_GATEWAY == 'true' && (!env.GATEWAY_ECS_CLUSTER || !env.GATEWAY_ECS_SERVICE || !env.GATEWAY_TASK_DEFINITION || !env.GATEWAY_TASK_FAMILY)) error('Gateway ECS configuration is incomplete.')
+          error('ECS task-definition rendering/deployment adapter must be configured with the generated infrastructure outputs before enabling deploy.')
+        }
+      }
+    }
+    stage('21-23. Stability, Health and Smoke Tests') {
+      when { expression { (env.BRANCH_NAME == 'main' && params.DEPLOY_ENV == 'dev') || env.TAG_NAME || env.BRANCH_NAME?.startsWith('auth-v') || env.BRANCH_NAME?.startsWith('gateway-v') } }
+      steps { echo 'After ECS adapter is configured: wait for service stability, probe /health and run service smoke tests.' }
+    }
+    stage('24. Deployment Result') {
+      when { expression { (env.BRANCH_NAME == 'main' && params.DEPLOY_ENV == 'dev') || env.TAG_NAME || env.BRANCH_NAME?.startsWith('auth-v') || env.BRANCH_NAME?.startsWith('gateway-v') } }
+      steps { echo "Deployment outcome for ${params.DEPLOY_ENV} is recorded by Jenkins build result and image digests." }
+    }
+    stage('25. Rollback') {
+      when { expression { (env.BRANCH_NAME == 'main' && params.DEPLOY_ENV == 'dev') || env.TAG_NAME || env.BRANCH_NAME?.startsWith('auth-v') || env.BRANCH_NAME?.startsWith('gateway-v') } }
+      steps { echo 'Configure rollback to the prior ECS task definition revision in the deployment adapter.' }
+    }
+  }
+}
