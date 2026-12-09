@@ -12,6 +12,9 @@ Readme_Files/
 
 # All Markdown files anywhere in the project
 **/*.md
+!Aws_Cloud_infra.md
+!jenkins/SHARED_LIBRARY_SETUP.md
+!infra/README.md
 
 # All plain-text files anywhere in the project
 **/*.txt
@@ -40,6 +43,7 @@ pnpm-debug.log*
 
 # --- Terraform state and local working data -------------------------
 **/.terraform/*
+infra/backend.hcl
 *.tfstate
 *.tfstate.*
 *.tfplan

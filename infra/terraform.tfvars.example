@@ -1,0 +1,47 @@
+# Copy to terraform.tfvars (ignored by Git) and edit for your AWS environment.
+aws_region                 = "ap-south-1"
+project_name               = "rydex"
+environment                = "dev"
+vpc_cidr                   = "10.40.0.0/16"
+availability_zone_count    = 2
+nat_gateway_count          = 1
+certificate_arn            = ""
+route53_zone_id             = ""
+create_route53_zone         = false
+route53_zone_name           = ""
+route53_record_name         = ""
+cloudfront_certificate_arn  = ""
+auth_runtime_secret_arn    = "arn:aws:secretsmanager:ap-south-1:123456789012:secret:rydex/dev/auth-runtime-CHANGE_ME"
+terraform_state_bucket_name = "replace-with-your-terraform-state-bucket"
+database_instance_class    = "db.t4g.micro"
+database_allocated_storage_gb = 20
+database_max_allocated_storage_gb = 100
+redis_node_type            = "cache.t4g.micro"
+redis_node_count           = 1
+ecs_cpu                    = 512
+ecs_memory                 = 1024
+initial_ecs_desired_count  = 0
+enable_cloudfront          = false
+cloudfront_origin_header_secret = ""
+waf_web_acl_name = "rydex-edge-web-acl"
+waf_log_retention_days = 30
+waf_common_rule_action = "COUNT"
+waf_rate_window_seconds = 300
+waf_rate_limits = {
+  global          = 2000
+  signup          = 20
+  login            = 30
+  otp_verify       = 10
+  otp_resend       = 10
+  password_forgot  = 10
+  password_reset   = 10
+  google_oauth     = 30
+}
+waf_allowed_http_methods = ["GET", "POST", "HEAD", "OPTIONS"]
+waf_enable_bot_challenge = false
+waf_enable_signup_captcha = false
+waf_block_scraping_bots = false
+
+tags = {
+  Owner = "rydex"
+}

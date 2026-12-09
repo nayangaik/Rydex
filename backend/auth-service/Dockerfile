@@ -11,7 +11,6 @@ COPY package*.json ./
 COPY prisma ./prisma
 COPY src ./src
 RUN npx prisma generate --schema prisma/schema.prisma \
-    && npm prune --omit=dev \
     && chown -R node:node /app
 USER node
 EXPOSE 5001
