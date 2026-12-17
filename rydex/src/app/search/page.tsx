@@ -21,6 +21,16 @@ const VEHICLE_META: any = {
   truck:   { label: "Truck",   Icon: Truck },
 };
 
+// Temporary client-side vehicles let the booking UI be exercised before the
+// first partner vehicle is registered. They are never written to the database.
+const DEMO_VEHICLES = [
+  { _id: "demo-bike-1", owner: "demo-partner-1", type: "bike", vehicleModel: "Honda Activa", number: "MH 02 AB 1234", baseFare: 40, pricePerKm: 12, waitingCharge: 2 },
+  { _id: "demo-auto-1", owner: "demo-partner-1", type: "auto", vehicleModel: "Bajaj RE", number: "MH 02 CD 5678", baseFare: 55, pricePerKm: 16, waitingCharge: 2 },
+  { _id: "demo-car-1", owner: "demo-partner-1", type: "car", vehicleModel: "Maruti Swift", number: "MH 02 EF 9012", baseFare: 100, pricePerKm: 22, waitingCharge: 3 },
+  { _id: "demo-loading-1", owner: "demo-partner-1", type: "loading", vehicleModel: "Tata Ace", number: "MH 02 GH 3456", baseFare: 150, pricePerKm: 28, waitingCharge: 4 },
+  { _id: "demo-truck-1", owner: "demo-partner-1", type: "truck", vehicleModel: "Eicher Pro", number: "MH 02 JK 7890", baseFare: 300, pricePerKm: 40, waitingCharge: 5 },
+];
+
 export default function SearchPage() {
   const params = useSearchParams();
   const router = useRouter();
@@ -47,9 +57,14 @@ export default function SearchPage() {
         body: JSON.stringify({ latitude: lat, longitude: lng, vehicleType: vehicle }),
       });
       const data = await res.json();
-      if (data.success) setVehicles(data.vehicles);
+      if (data.success && data.vehicles?.length) {
+        setVehicles(data.vehicles);
+      } else {
+        setVehicles(DEMO_VEHICLES.filter((item) => item.type === vehicle));
+      }
     } catch (err) {
       console.error(err);
+      setVehicles(DEMO_VEHICLES.filter((item) => item.type === vehicle));
     } finally {
       setLoading(false);
     }
@@ -188,7 +203,9 @@ export default function SearchPage() {
                   className="flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-full"
                 >
                   <Zap size={11} className="text-emerald-600 fill-emerald-600" />
-                  <span className="text-emerald-700 text-xs font-bold">Live</span>
+                  <span className="text-emerald-700 text-xs font-bold">
+                    {vehicles.every((item) => item._id.startsWith("demo-")) ? "Demo vehicles" : "Live"}
+                  </span>
                 </motion.div>
               ) : null}
             </AnimatePresence>
@@ -246,6 +263,7 @@ export default function SearchPage() {
                       dropLat:    params.get("dropLat") || "",
                       dropLng:    params.get("dropLng") || "",
                       mobileNumber,
+                      demo: v._id.startsWith("demo-") ? "1" : "",
                     });
                     router.push(`/checkout?${url.toString()}`);
                   }}

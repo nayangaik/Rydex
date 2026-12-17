@@ -505,7 +505,7 @@ function ActionBar({
             onClick={async () => { await sendDropOtp(); setDropOtpMode(true); }}
             className="w-full bg-emerald-600 hover:bg-emerald-700 active:scale-[0.97] text-white py-4 rounded-2xl font-bold text-sm tracking-wide transition-all flex items-center justify-center gap-2"
           >
-            <Navigation size={16} /> Mark as Dropped <ArrowRight size={15} />
+            <Navigation size={16} /> Mark Ride Finished <ArrowRight size={15} />
           </motion.button>
         )}
 

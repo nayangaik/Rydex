@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { getSocket } from "@/lib/socket";
 import { bindReconnectRefresh } from "@/lib/socketRecovery";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import RideChat from "@/components/RideChat";
@@ -68,6 +68,16 @@ const PEEK_H = 140;
 export default function RidePage() {
   const { id }  = useParams();
   const router  = useRouter();
+  const searchParams = useSearchParams();
+  const demoMode = searchParams.get("demo") === "1" && String(id).startsWith("demo-booking-");
+  const demoPickup = searchParams.get("pickup");
+  const demoDrop = searchParams.get("drop");
+  const demoFare = searchParams.get("fare");
+  const demoType = searchParams.get("vehicle") || "car";
+  const demoPickupLat = searchParams.get("pickupLat");
+  const demoPickupLng = searchParams.get("pickupLng");
+  const demoDropLat = searchParams.get("dropLat");
+  const demoDropLng = searchParams.get("dropLng");
 
   const [booking,          setBooking]          = useState<BookingDetails | null>(null);
   const [driverPos,        setDriverPos]        = useState<[number, number] | null>(null);
@@ -82,9 +92,46 @@ export default function RidePage() {
   const [expanded,         setExpanded]         = useState(false);
   const [loading,          setLoading]          = useState(true);
   const [error,            setError]            = useState<string | null>(null);
+  const [demoOtp,          setDemoOtp]          = useState("");
+  const [demoOtpError,     setDemoOtpError]     = useState("");
 
   /* ── FETCH ── */
   const fetchBooking = useCallback(async () => {
+    if (demoMode) {
+      const pickupLat = Number(demoPickupLat) || 19.076;
+      const pickupLng = Number(demoPickupLng) || 72.8777;
+      const dropLat = Number(demoDropLat) || pickupLat + 0.035;
+      const dropLng = Number(demoDropLng) || pickupLng + 0.04;
+      const demoVehicle = ({
+        bike: { vehicleModel: "Honda Activa", number: "MH 02 AB 1234" },
+        auto: { vehicleModel: "Bajaj RE", number: "MH 02 CD 5678" },
+        car: { vehicleModel: "Maruti Swift", number: "MH 02 EF 9012" },
+        loading: { vehicleModel: "Tata Ace", number: "MH 02 GH 3456" },
+        truck: { vehicleModel: "Eicher Pro", number: "MH 02 JK 7890" },
+      } as Record<string, { vehicleModel: string; number: string }>)[demoType] || { vehicleModel: "Maruti Swift", number: "MH 02 EF 9012" };
+      const demoBooking: BookingDetails = {
+        _id: String(id),
+        driver: { _id: "demo-driver-1", name: "Aarav Sharma" },
+        vehicle: demoVehicle,
+        pickupAddress: demoPickup || "Pickup location",
+        dropAddress: demoDrop || "Drop location",
+        pickupLocation: { coordinates: [pickupLng, pickupLat] },
+        dropLocation: { coordinates: [dropLng, dropLat] },
+        fare: Number(demoFare) || 249,
+        status: "confirmed",
+        paymentStatus: "cash",
+        userMobileNumber: "",
+        driverMobileNumber: "9000000000",
+        pickupOtp: "4821",
+      };
+      setBooking(demoBooking);
+      setPickupPos([pickupLat, pickupLng]);
+      setDropPos([dropLat, dropLng]);
+      setDriverPos([pickupLat + 0.012, pickupLng - 0.014]);
+      setLoading(false);
+      setError(null);
+      return;
+    }
     try {
       setLoading(true);
       const res  = await fetch(`/api/booking/${id}`);
@@ -98,12 +145,29 @@ export default function RidePage() {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, demoMode, demoPickup, demoDrop, demoFare, demoType, demoPickupLat, demoPickupLng, demoDropLat, demoDropLng]);
 
   useEffect(() => { void fetchBooking(); }, [fetchBooking]);
 
+  const verifyDemoPickupOtp = () => {
+    if (demoOtp !== booking?.pickupOtp) {
+      setDemoOtpError("That OTP doesn’t match. Use the pickup OTP shown above.");
+      return;
+    }
+    setDemoOtpError("");
+    setBooking((current) => current ? { ...current, status: "started" } : current);
+    if (pickupPos && dropPos) setDriverPos([(pickupPos[0] + dropPos[0]) / 2, (pickupPos[1] + dropPos[1]) / 2]);
+  };
+
+  const finishDemoRide = () => {
+    if (dropPos) setDriverPos(dropPos);
+    setBooking((current) => current ? { ...current, status: "completed" } : current);
+  };
+
   /* ── SOCKET ── */
+
   useEffect(() => {
+    if (demoMode) return;
     if (!id || !booking) return;
     const socket = getSocket();
     const refresh = () => { void fetchBooking(); };
@@ -132,7 +196,7 @@ export default function RidePage() {
       socket.off("booking-updated", onBooking);
       socket.off("driver-assigned", onAssigned);
     };
-  }, [id, booking?._id, booking?.status, fetchBooking]);
+  }, [id, booking, demoMode, fetchBooking]);
 
   /* ── CANCEL ── */
   const handleCancel = async () => {
@@ -195,6 +259,8 @@ export default function RidePage() {
     displayEta, displayDistance,
     chatOpen, onChatToggle: () => canChat && setChatOpen(v => !v),
     onCancel: handleCancel, onRetryPayment: fetchBooking, router,
+    demoMode, demoOtp, setDemoOtp, demoOtpError,
+    onDemoStart: verifyDemoPickupOtp, onDemoFinish: finishDemoRide,
   };
 
   return (
@@ -220,6 +286,7 @@ export default function RidePage() {
           <div className="flex items-center gap-2 bg-white/95 backdrop-blur-sm px-4 py-2 rounded-full shadow-lg border border-zinc-100">
             <span className={`w-2 h-2 rounded-full ${cfg.dot} animate-pulse`} />
             <span className="text-xs font-semibold tracking-wide text-zinc-900">{cfg.label}</span>
+            {demoMode && <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Demo</span>}
           </div>
         </motion.div>
       </div>
@@ -339,6 +406,7 @@ function CompletedScreen({ booking, router }: { booking: BookingDetails; router:
           className="w-full max-w-sm"
         >
           <p className="text-zinc-400 text-xs uppercase tracking-[0.25em] font-semibold text-center mb-2">Trip Complete</p>
+          {booking._id.startsWith("demo-booking-") && <p className="text-emerald-400 text-[10px] font-bold uppercase tracking-widest text-center mb-2">Demo ride</p>}
           <h1 className="text-white text-3xl font-black text-center mb-1">You've Arrived!</h1>
           <p className="text-zinc-500 text-sm text-center mb-8">Thank you for riding with us.</p>
 
@@ -532,9 +600,38 @@ function PanelContent({
   booking, status, cfg, isActive, canChat, showDriver,
   displayEta, displayDistance,
   chatOpen, onChatToggle, onCancel, onRetryPayment, router,
+  demoMode, demoOtp, setDemoOtp, demoOtpError, onDemoStart, onDemoFinish,
 }: any) {
   return (
     <div className="flex flex-col pt-5 pb-6 gap-3">
+
+      {demoMode && status === "confirmed" && (
+        <div className="mx-5 lg:mx-6 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+          <p className="text-xs font-bold uppercase tracking-wider text-amber-900">Demo pickup verification</p>
+          <p className="mt-1 text-xs text-amber-800">Share the pickup OTP <strong>{booking.pickupOtp}</strong> with the partner to start the ride.</p>
+          <div className="mt-3 flex gap-2">
+            <input
+              value={demoOtp}
+              onChange={(event) => setDemoOtp(event.target.value.replace(/\D/g, "").slice(0, 4))}
+              inputMode="numeric"
+              maxLength={4}
+              placeholder="Enter 4-digit OTP"
+              aria-label="Pickup OTP"
+              className="min-w-0 flex-1 rounded-xl border border-amber-200 bg-white px-3 py-2 text-sm outline-none focus:border-amber-500"
+            />
+            <button onClick={onDemoStart} disabled={demoOtp.length !== 4} className="rounded-xl bg-zinc-900 px-4 py-2 text-xs font-bold text-white disabled:opacity-40">Verify OTP</button>
+          </div>
+          {demoOtpError && <p className="mt-2 text-xs font-medium text-red-600">{demoOtpError}</p>}
+        </div>
+      )}
+
+      {demoMode && status === "started" && (
+        <div className="mx-5 lg:mx-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+          <p className="text-xs font-bold uppercase tracking-wider text-emerald-900">Ride in progress</p>
+          <p className="mt-1 text-xs text-emerald-800">The demo partner is on the route to your destination.</p>
+          <button onClick={onDemoFinish} className="mt-3 w-full rounded-xl bg-emerald-700 px-4 py-3 text-sm font-bold text-white hover:bg-emerald-800">Mark Ride Finished</button>
+        </div>
+      )}
 
       {/* SEARCHING (requested) */}
       {status === "requested" && (

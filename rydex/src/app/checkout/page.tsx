@@ -35,6 +35,7 @@ export default function CheckoutPage() {
   const pickupLng = Number(params.get("pickupLng"));
   const dropLat   = Number(params.get("dropLat"));
   const dropLng   = Number(params.get("dropLng"));
+  const demoMode  = params.get("demo") === "1";
 
   const VehicleIcon = VEHICLE_ICONS[vehicle.toLowerCase()] || Car;
 
@@ -45,6 +46,14 @@ export default function CheckoutPage() {
 
   /* ── CREATE BOOKING ── */
   const handleCreateBooking = async () => {
+    if (demoMode) {
+      setBookingId(`demo-booking-${Date.now()}`);
+      setStatus("requested");
+      // Simulate a partner accepting the request so payment and confirmation
+      // screens can be reviewed without a persisted vehicle or booking.
+      window.setTimeout(() => setStatus("awaiting_payment"), 1200);
+      return;
+    }
     try {
       setLoading(true);
       const res  = await fetch("/api/booking/create", {
@@ -90,6 +99,15 @@ export default function CheckoutPage() {
  const handlePaymentConfirm = async () => {
 
   if (!bookingId || !paymentMethod) return;
+
+  if (demoMode) {
+    setLoading(true);
+    window.setTimeout(() => {
+      setLoading(false);
+      setStatus("confirmed");
+    }, 500);
+    return;
+  }
 
   setLoading(true);
 
@@ -177,12 +195,17 @@ export default function CheckoutPage() {
   /* ── CANCEL ── */
   const handleCancelBooking = async () => {
     if (!bookingId) return;
+    if (demoMode) {
+      setStatus("cancelled");
+      return;
+    }
     await fetch(`/api/booking/${bookingId}/cancel`, { method: "POST" });
     setStatus("cancelled");
   };
 
   /* ── SOCKET ── */
   useEffect(() => {
+    if (demoMode) return;
     const socket = getSocket();
     const refresh = async () => {
       const res = await fetch("/api/booking/my-active", { cache: "no-store" });
@@ -199,16 +222,17 @@ export default function CheckoutPage() {
     socket.on("booking-updated", onBookingUpdated);
     const unbindRefresh = bindReconnectRefresh(socket, refresh);
     return () => { socket.off("booking-updated", onBookingUpdated); unbindRefresh(); };
-  }, [bookingId]);
+  }, [bookingId, demoMode]);
 
   /* ── RESTORE ── */
   useEffect(() => {
+    if (demoMode) return;
     (async () => {
       const res  = await fetch("/api/booking/my-active");
       const data = await res.json();
       if (data.booking) { setBookingId(data.booking._id); setStatus(data.booking.status); }
     })();
-  }, []);
+  }, [demoMode]);
 
   /* ── awaiting_payment → payment after 2s ── */
   useEffect(() => {
@@ -541,10 +565,21 @@ export default function CheckoutPage() {
                     <motion.button
                       initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 }}
                       whileTap={{ scale: 0.97 }} whileHover={{ scale: 1.03 }}
-                      onClick={() => { window.location.href = `/ride/${bookingId}`; }}
+                      onClick={() => {
+                        if (!demoMode) {
+                          window.location.href = `/ride/${bookingId}`;
+                          return;
+                        }
+                        const rideParams = new URLSearchParams({
+                          demo: "1", pickup, drop, fare: String(fare), vehicle,
+                          pickupLat: String(pickupLat), pickupLng: String(pickupLng),
+                          dropLat: String(dropLat), dropLng: String(dropLng),
+                        });
+                        window.location.href = `/ride/${bookingId}?${rideParams}`;
+                      }}
                       className="flex items-center gap-2.5 bg-zinc-900 hover:bg-black text-white font-black text-sm px-8 py-4 rounded-2xl transition-colors shadow-md"
                     >
-                      Track Your Ride <ArrowRight size={16} />
+                      {demoMode ? "See My Ride" : "Track Your Ride"} <ArrowRight size={16} />
                     </motion.button>
                   </motion.div>
                 )}

@@ -196,8 +196,8 @@ export default function LiveRideMap({
       zoomControl={false}
     >
       <TileLayer
-        attribution="© OpenStreetMap contributors © CARTO"
-        url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
+        attribution="© OpenStreetMap contributors"
+        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
 
       <AutoFollow pos={driverLocation} />

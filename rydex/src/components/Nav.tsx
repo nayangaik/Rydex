@@ -28,27 +28,42 @@ export interface NavLinkItem {
 
 const getNavLinks = (
   role?: string,
+  authenticated = false,
   pendingCount = 0,
   activeCount = 0
 ): NavLinkItem[] => {
-  if (role === "vendor") {
+  if (role === "vendor" || role === "partner") {
     return [
       {
-        label: "Active Ride",
-        href: "/partner/active-ride",
+        label: "My Fleet",
+        href: "/partner",
       },
       {
-        label: "Pending Requests",
+        label: "History",
+        href: "/partner/orders",
+      },
+      {
+        label: "Request",
         href: "/partner/pending-requests",
         badgeCount: pendingCount,
         badgeColor: "red",
       },
       {
-        label: "My Bookings",
-        href: "/partner/bookings",
-        badgeCount: activeCount,
-        badgeColor: "green",
+        label: "Earnings",
+        href: "/partner/orders",
       },
+    ];
+  }
+
+  // Admins use their profile menu and admin dashboard; customer links are for
+  // regular authenticated users only.
+  if (role === "admin") return [];
+
+  if (authenticated) {
+    return [
+      { label: "My Rides", href: "/bookings" },
+      { label: "For a partner", href: "/partner/onboard" },
+      { label: "About Us", href: "/about" },
     ];
   }
 
@@ -127,8 +142,8 @@ export default function Nav() {
 
   /* Unified navigation links based on user role and badge counts */
   const navLinks = useMemo(
-    () => getNavLinks(userData?.role, pendingCount, activeCount),
-    [userData?.role, pendingCount, activeCount]
+    () => getNavLinks(userData?.role, Boolean(userData), pendingCount, activeCount),
+    [userData, pendingCount, activeCount]
   );
 
   return (
