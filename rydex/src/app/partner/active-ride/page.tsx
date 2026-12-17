@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { getSocket } from "@/lib/socket";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { User as IUser, Vehicle as IVehicle } from "@prisma/client";
 import RideChat from "@/components/RideChat";
@@ -79,6 +80,9 @@ const PEEK_H   = 148;
 /* ══════════════════════════════════════════════════════════════════════ */
 export default function DriverRidePage() {
 
+  const searchParams = useSearchParams();
+  const demoMode = searchParams.get("demo") === "accepted";
+
   const [booking,       setBooking]       = useState<IBooking | null>(null);
   const [fetchDone,     setFetchDone]     = useState(false);
   const [driverPos,     setDriverPos]     = useState<[number, number] | null>(null);
@@ -95,12 +99,15 @@ export default function DriverRidePage() {
   const [loadingOtp,  setLoadingOtp]  = useState(false);
   const [otpVerified, setOtpVerified] = useState(false);
   const [otpError,    setOtpError]    = useState("");
+  const [otpSendError, setOtpSendError] = useState("");
+  const [sendingPickupOtp, setSendingPickupOtp] = useState(false);
 
   /* Drop OTP */
   const [dropOtpMode,    setDropOtpMode]    = useState(false);
   const [dropOtp,        setDropOtp]        = useState("");
   const [loadingDropOtp, setLoadingDropOtp] = useState(false);
   const [dropOtpError,   setDropOtpError]   = useState("");
+  const [sendingDropOtp, setSendingDropOtp] = useState(false);
 
   /* Chat & Sheet */
   const [chatOpen, setChatOpen] = useState(false);
@@ -112,6 +119,35 @@ export default function DriverRidePage() {
 
   /* ── FETCH ── */
   const fetchActiveRide = useCallback(() => {
+    if (demoMode) {
+      const pickupLat = 18.5679;
+      const pickupLng = 73.9143;
+      const dropLat = 18.5196;
+      const dropLng = 73.8553;
+      const previewBooking = {
+        _id: "demo-accepted-booking",
+        user: { id: "demo-customer", name: "Ananya Mehta", email: "" },
+        driver: { id: "demo-partner", name: "Rydex Partner", email: "" },
+        vehicle: { id: "demo-vehicle", type: "car", vehicleModel: "Maruti Swift", number: "MH 12 AB 4821" },
+        pickupAddress: "Phoenix Marketcity, Viman Nagar, Pune",
+        dropAddress: "Shaniwar Wada, Pune",
+        pickupLocation: { type: "Point", coordinates: [pickupLng, pickupLat] },
+        dropLocation: { type: "Point", coordinates: [dropLng, dropLat] },
+        fare: 285,
+        status: "confirmed",
+        paymentStatus: "paid",
+        paymentDeadline: new Date(Date.now() + 10 * 60 * 1000),
+        userMobileNumber: "+91 98765 43210",
+        driverMobileNumber: "",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      } as unknown as IBooking;
+      setBooking(previewBooking);
+      setPickupPos([pickupLat, pickupLng]);
+      setDropPos([dropLat, dropLng]);
+      setFetchDone(true);
+      return Promise.resolve();
+    }
     return fetch("/api/partner/bookings/active", { cache: "no-store" })
       .then(r => r.ok ? r.json() : null)
       .then(data => {
@@ -129,13 +165,14 @@ export default function DriverRidePage() {
       })
       .catch(err => console.error("Fetch error:", err))
       .finally(() => setFetchDone(true));
-  }, []);
+  }, [demoMode]);
   useEffect(() => { void fetchActiveRide(); }, [fetchActiveRide]);
 
   /* ── GPS — only for active rides, uses ref to avoid stale closure ── */
   useEffect(() => {
     if (!booking?._id) return;
     if (TERMINAL.includes(booking.status)) return;
+    if (demoMode || !["confirmed", "started"].includes(booking.status)) return;
     if (!navigator.geolocation) return;
 
     const socket = getSocket();
@@ -154,10 +191,11 @@ export default function DriverRidePage() {
       { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 }
     );
     return () => navigator.geolocation.clearWatch(watchId);
-  }, [booking?._id, booking?.status]);
+  }, [booking?._id, booking?.status, demoMode]);
 
   /* ── SOCKET ── */
   useEffect(() => {
+    if (demoMode) return;
     if (!booking?._id) return;
     if (TERMINAL.includes(booking.status)) return;
     const socket = getSocket();
@@ -174,20 +212,41 @@ export default function DriverRidePage() {
     socket.on("driver-location", onLocation);
     socket.on("booking-updated", onBooking);
     return () => { socket.off("connect", join); socket.off("connect", refresh); socket.off("driver-location", onLocation); socket.off("booking-updated", onBooking); };
-  }, [booking?._id, booking?.status, fetchActiveRide]);
+  }, [booking?._id, booking?.status, fetchActiveRide, demoMode]);
 
   /* ── OTP HANDLERS ── */
   const sendPickupOtp = async () => {
-    if (!booking?._id) return;
-    await fetch("/api/partner/bookings/send-pickup-otp", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ bookingId: booking._id }),
-    }).catch(console.error);
+    if (!booking?._id) return false;
+    if (demoMode) return true;
+    setOtpSendError("");
+    setSendingPickupOtp(true);
+    try {
+      const response = await fetch("/api/partner/bookings/send-pickup-otp", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bookingId: booking._id }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "Could not send pickup OTP");
+      return true;
+    } catch (error) {
+      setOtpSendError(error instanceof Error ? error.message : "Could not send pickup OTP");
+      return false;
+    } finally {
+      setSendingPickupOtp(false);
+    }
   };
 
   const handleVerifyOtp = async () => {
     if (!otp || otp.length < 4) return;
     setOtpError("");
+    if (demoMode) {
+      if (otp !== "4821") { setOtpError("That demo OTP is incorrect. Use 4821."); return; }
+      setOtpVerified(true);
+      setOtpMode(false);
+      setOtp("");
+      setBooking(prev => prev ? { ...prev, status: "started" } : prev);
+      return;
+    }
     try {
       setLoadingOtp(true);
       const res  = await fetch("/api/partner/bookings/verify-pickup-otp", {
@@ -206,16 +265,36 @@ export default function DriverRidePage() {
   };
 
   const sendDropOtp = async () => {
-    if (!booking?._id) return;
-    await fetch("/api/partner/bookings/send-drop-otp", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ bookingId: booking._id }),
-    }).catch(console.error);
+    if (!booking?._id) return false;
+    if (demoMode) return true;
+    setDropOtpError("");
+    setSendingDropOtp(true);
+    try {
+      const response = await fetch("/api/partner/bookings/send-drop-otp", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bookingId: booking._id }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "Could not send drop OTP");
+      return true;
+    } catch (error) {
+      setDropOtpError(error instanceof Error ? error.message : "Could not send drop OTP");
+      return false;
+    } finally {
+      setSendingDropOtp(false);
+    }
   };
 
   const handleVerifyDropOtp = async () => {
     if (!dropOtp || dropOtp.length < 4) return;
     setDropOtpError("");
+    if (demoMode) {
+      if (dropOtp !== "7394") { setDropOtpError("That demo drop-off OTP is incorrect. Use 7394."); return; }
+      setDropOtp("");
+      setDropOtpMode(false);
+      setBooking(prev => prev ? { ...prev, status: "completed" } : prev);
+      return;
+    }
     try {
       setLoadingDropOtp(true);
       const res  = await fetch("/api/partner/bookings/verify-drop-otp", {
@@ -283,7 +362,7 @@ export default function DriverRidePage() {
 
   /* ── COMPLETED — full screen, no map ── */
   if (status === "completed" && booking) {
-    return <CompletedScreen booking={booking} />;
+    return <CompletedScreen booking={booking} demoMode={demoMode} />;
   }
 
   /* ── FAILED (cancelled / rejected / expired) — full screen, no map ── */
@@ -308,9 +387,9 @@ export default function DriverRidePage() {
 
   const panelProps = {
     booking, status, cfg, isActive, canChat, displayEta, displayDistance,
-    otpMode, otp, loadingOtp, otpVerified, otpError,
+    otpMode, otp, loadingOtp, otpVerified, otpError, otpSendError, sendingPickupOtp,
     setOtpMode, setOtp, setOtpError, handleVerifyOtp, sendPickupOtp,
-    dropOtpMode, dropOtp, loadingDropOtp, dropOtpError,
+    dropOtpMode, dropOtp, loadingDropOtp, dropOtpError, sendingDropOtp,
     setDropOtpMode, setDropOtp, setDropOtpError, handleVerifyDropOtp, sendDropOtp,
     chatOpen, onChatToggle: () => canChat && setChatOpen(v => !v),
   };
@@ -351,7 +430,7 @@ export default function DriverRidePage() {
         <div className="bg-zinc-950 px-6 py-5 flex-shrink-0">
           <p className="text-zinc-500 text-[10px] tracking-[0.2em] uppercase font-semibold mb-1">Driver Panel</p>
           <div className="flex items-center justify-between">
-            <h1 className="text-white text-xl font-bold">Active Ride</h1>
+            <h1 className="text-white text-xl font-bold">{status === "awaiting_payment" ? "Accepted Ride" : "Active Ride"}</h1>
             {isActive && (
               <div className="flex items-center gap-2 bg-white/10 px-3 py-1.5 rounded-full">
                 <Zap size={12} className="text-amber-400" />
@@ -428,10 +507,11 @@ export default function DriverRidePage() {
    ACTION BAR
 ══════════════════════════════════════════════════════════════════════ */
 function ActionBar({
+  booking,
   status,
-  otpMode, otp, loadingOtp, otpVerified, otpError,
+  otpMode, otp, loadingOtp, otpVerified, otpError, otpSendError, sendingPickupOtp,
   setOtpMode, setOtp, setOtpError, handleVerifyOtp, sendPickupOtp,
-  dropOtpMode, dropOtp, loadingDropOtp, dropOtpError,
+  dropOtpMode, dropOtp, loadingDropOtp, dropOtpError, sendingDropOtp,
   setDropOtpMode, setDropOtp, setDropOtpError, handleVerifyDropOtp, sendDropOtp,
 }: any) {
   if (!["confirmed", "started"].includes(status)) return null;
@@ -442,13 +522,16 @@ function ActionBar({
 
         {/* STATE 1 — Arrived */}
         {status === "confirmed" && !otpMode && !otpVerified && (
-          <motion.button key="arrived"
-            initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}
-            onClick={async () => { await sendPickupOtp(); setOtpMode(true); }}
-            className="w-full bg-zinc-900 hover:bg-zinc-800 active:scale-[0.97] text-white py-4 rounded-2xl font-bold text-sm tracking-wide transition-all flex items-center justify-center gap-2"
-          >
-            <MapPin size={16} /> I've Arrived at Pickup <ArrowRight size={15} className="ml-1" />
-          </motion.button>
+          <div className="space-y-2">
+            {otpSendError && <p className="text-center text-xs font-medium text-red-600">{otpSendError}</p>}
+            <motion.button key="arrived"
+              initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}
+              onClick={() => setOtpMode(true)}
+              className="w-full bg-zinc-900 hover:bg-zinc-800 active:scale-[0.97] text-white py-4 rounded-2xl font-bold text-sm tracking-wide transition-all flex items-center justify-center gap-2 disabled:opacity-60"
+            >
+              <KeyRound size={16} /> Enter Pickup OTP <ArrowRight size={15} className="ml-1" />
+            </motion.button>
+          </div>
         )}
 
         {/* STATE 2 — Pickup OTP */}
@@ -463,7 +546,7 @@ function ActionBar({
               <p className="text-white text-xs font-bold tracking-wide uppercase">Enter Customer OTP</p>
             </div>
             <div className="p-4 space-y-3">
-              <p className="text-xs text-zinc-500">Ask the customer for their 4-digit OTP to start the ride.</p>
+              <p className="text-xs text-zinc-500">After pickup, ask the customer for the 4-digit OTP shown in their Rydex app. Verify it to start the journey.</p>
               <div className="flex justify-center">
                 <input type="text" inputMode="numeric" maxLength={4} value={otp}
                   onChange={e => { setOtp(e.target.value.replace(/\D/g, "")); setOtpError(""); }}
@@ -472,6 +555,11 @@ function ActionBar({
                 />
               </div>
               {otpError && <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-red-500 text-xs text-center font-medium">{otpError}</motion.p>}
+              {otpSendError && <p className="text-red-500 text-xs text-center font-medium">{otpSendError}</p>}
+              <button onClick={sendPickupOtp} disabled={sendingPickupOtp}
+                className="w-full text-xs font-semibold text-zinc-600 underline disabled:opacity-50">
+                {sendingPickupOtp ? "Resending OTP…" : "Customer didn’t receive a code? Resend OTP"}
+              </button>
               <div className="flex gap-2">
                 <button onClick={() => { setOtpMode(false); setOtp(""); setOtpError(""); }}
                   className="flex-1 border border-zinc-200 bg-white text-zinc-700 py-2.5 rounded-xl text-sm font-semibold active:scale-[0.97] transition-all"
@@ -502,10 +590,11 @@ function ActionBar({
         {status === "started" && !dropOtpMode && (
           <motion.button key="drop-btn"
             initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}
-            onClick={async () => { await sendDropOtp(); setDropOtpMode(true); }}
-            className="w-full bg-emerald-600 hover:bg-emerald-700 active:scale-[0.97] text-white py-4 rounded-2xl font-bold text-sm tracking-wide transition-all flex items-center justify-center gap-2"
+            onClick={async () => { if (await sendDropOtp()) setDropOtpMode(true); }}
+            disabled={sendingDropOtp}
+            className="w-full bg-emerald-600 hover:bg-emerald-700 active:scale-[0.97] text-white py-4 rounded-2xl font-bold text-sm tracking-wide transition-all flex items-center justify-center gap-2 disabled:opacity-60"
           >
-            <Navigation size={16} /> Mark Ride Finished <ArrowRight size={15} />
+            <Navigation size={16} /> {sendingDropOtp ? "Sending OTP…" : "Mark Ride Finished"} <ArrowRight size={15} />
           </motion.button>
         )}
 
@@ -521,6 +610,9 @@ function ActionBar({
               <p className="text-white text-xs font-bold tracking-wide uppercase">Confirm Drop OTP</p>
             </div>
             <div className="p-4 space-y-3">
+              {booking?._id === "demo-accepted-booking" && (
+                <p className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-900">Demo customer drop-off OTP: 7394</p>
+              )}
               <p className="text-xs text-zinc-500">Ask the customer for their drop OTP to complete the ride.</p>
               <div className="flex justify-center">
                 <input type="text" inputMode="numeric" maxLength={4} value={dropOtp}
@@ -555,6 +647,21 @@ function ActionBar({
 function PanelContent({ booking, status, isActive, canChat, displayEta, chatOpen, onChatToggle }: any) {
   return (
     <div className="flex flex-col pt-5 pb-4 gap-3">
+
+      {status === "awaiting_payment" && (
+        <div className="mx-5 lg:mx-6 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+          <p className="text-sm font-bold text-amber-950">Ride accepted</p>
+          <p className="mt-1 text-xs leading-5 text-amber-900">
+            Waiting for {booking?.user?.name || "the customer"} to confirm payment. You can head to pickup after the ride is confirmed.
+          </p>
+          {booking?.paymentDeadline && (
+            <p className="mt-2 flex items-center gap-1.5 text-[11px] font-semibold text-amber-800"><Clock size={12} />Payment confirmation is time limited.</p>
+          )}
+          {booking?._id === "demo-accepted-booking" && (
+            <p className="mt-2 border-t border-amber-200 pt-2 text-[10px] font-bold uppercase tracking-wider text-amber-800">Preview only · no booking was created · pickup OTP: 4821</p>
+          )}
+        </div>
+      )}
 
       {/* ETA + FARE */}
       {isActive && (
@@ -699,7 +806,7 @@ function PanelContent({ booking, status, isActive, canChat, displayEta, chatOpen
 /* ══════════════════════════════════════════════════════════════════════
    COMPLETED FULL SCREEN
 ══════════════════════════════════════════════════════════════════════ */
-function CompletedScreen({ booking }: { booking: IBooking }) {
+function CompletedScreen({ booking, demoMode = false }: { booking: IBooking; demoMode?: boolean }) {
   return (
     <motion.div
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5 }}
@@ -727,6 +834,7 @@ function CompletedScreen({ booking }: { booking: IBooking }) {
           <p className="text-zinc-400 text-xs uppercase tracking-[0.25em] font-semibold text-center mb-2">Trip Complete</p>
           <h1 className="text-white text-3xl font-black text-center mb-1">Ride Completed!</h1>
           <p className="text-zinc-500 text-sm text-center mb-8">You have successfully dropped the customer.</p>
+          {demoMode && <p className="mb-4 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-center text-xs font-semibold text-zinc-300">Demo preview · no real booking or payment was changed.</p>}
 
           <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 mb-3">
             <p className="text-zinc-500 text-[10px] uppercase tracking-widest font-semibold mb-1 text-center">Fare Collected</p>

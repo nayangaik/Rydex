@@ -1,13 +1,12 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import prisma from "@/lib/db";
 import crypto from "crypto";
+import { withAuth } from "@/lib/apiRoute";
 
-export async function PATCH(
-  req: NextRequest,
-  { params }: { params: Promise<{ vendorId: string }> }
-) {
+export const PATCH = withAuth(async (_req, { role, params }) => {
+  if (role !== "admin") return NextResponse.json({ message: "Admin access required" }, { status: 403 });
   try {
-    const { vendorId } = await params;
+    const { vendorId } = params;
     
     const user = await prisma.user.findUnique({ where: { id: vendorId } });
     if (!user) {
@@ -30,4 +29,4 @@ export async function PATCH(
       { status: 500 }
     );
   }
-}
+});

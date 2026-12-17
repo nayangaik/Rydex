@@ -40,7 +40,7 @@ const getNavLinks = (
       },
       {
         label: "History",
-        href: "/partner/orders",
+        href: "/partner/history",
       },
       {
         label: "Request",
@@ -50,7 +50,7 @@ const getNavLinks = (
       },
       {
         label: "Earnings",
-        href: "/partner/orders",
+        href: "/partner/earnings",
       },
     ];
   }
@@ -103,7 +103,7 @@ export default function Nav() {
 
   /* Fetch vendor counts */
   useEffect(() => {
-    if (userData?.role !== "vendor") return;
+    if (userData?.role !== "vendor" && userData?.role !== "partner") return;
 
     const fetchCounts = async () => {
       try {

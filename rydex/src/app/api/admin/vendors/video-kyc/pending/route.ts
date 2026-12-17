@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/db";
+import { withAuth } from "@/lib/apiRoute";
 
-export async function GET() {
+export const GET = withAuth(async (_req, { role }) => {
+  if (role !== "admin") return NextResponse.json({ error: "Admin access required" }, { status: 403 });
   try {
     // Fetch vendors whose videoKycStatus is "pending" or "in_progress"
     const pendingKycUsersData = await prisma.user.findMany({
       where: {
-        role: "vendor",
+        role: { in: ["vendor", "partner"] },
         videoKycStatus: { in: ["pending", "in_progress"] },
       },
       select: {
@@ -28,4 +30,4 @@ export async function GET() {
       { status: 500 }
     );
   }
-}
+});

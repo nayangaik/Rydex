@@ -29,6 +29,16 @@ export default function AdminVendorReviewPage() {
   const [showReject, setShowReject] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
+  const [actionError, setActionError] = useState("");
+
+  const canAuthorize = Boolean(
+    data?.vendorStatus === "approved" &&
+    data?.videoKycStatus === "approved" &&
+    data?.vehicle?.status === "approved" &&
+    data?.documents?.status === "approved" &&
+    data?.bank?.status === "verified" &&
+    !data?.isVendorBlocked
+  );
 
   useEffect(() => {
     async function load() {
@@ -49,10 +59,11 @@ export default function AdminVendorReviewPage() {
   const approveVendor = async () => {
     try {
       setActionLoading(true);
+      setActionError("");
       await axios.post(`/api/admin/vendors/${id}/approve`);
       router.push("/admin/dashboard");
-    } catch (err) {
-      console.error("Approve vendor error:", err);
+    } catch (err: any) {
+      setActionError(err?.response?.data?.message || "Could not accept this partner request.");
     } finally {
       setActionLoading(false);
       setShowApprove(false);
@@ -72,6 +83,19 @@ export default function AdminVendorReviewPage() {
     } finally {
       setActionLoading(false);
       setShowReject(false);
+    }
+  };
+
+  const authorizePartner = async () => {
+    try {
+      setActionLoading(true);
+      setActionError("");
+      await axios.post(`/api/admin/vendors/${id}/authorize`);
+      setData((current: any) => ({ ...current, vendorApprovedAt: new Date().toISOString() }));
+    } catch (err: any) {
+      setActionError(err?.response?.data?.message || "Could not authorize partner.");
+    } finally {
+      setActionLoading(false);
     }
   };
 
@@ -119,7 +143,7 @@ export default function AdminVendorReviewPage() {
             <p className="text-xs text-gray-500">{data.email}</p>
           </div>
 
-          <StatusBadge status={data.vendorStatus} />
+          <StatusBadge status={data.vendorApprovedAt ? "authorized" : data.vendorStatus === "approved" ? "in_review" : data.vendorStatus} />
         </div>
       </header>
 
@@ -133,6 +157,10 @@ export default function AdminVendorReviewPage() {
             <InfoRow label="Vehicle Type" value={data.vehicle?.type} />
             <InfoRow label="Registration Number" value={data.vehicle?.number} />
             <InfoRow label="Model" value={data.vehicle?.model} />
+            <InfoRow label="Vehicle review" value={data.vehicle?.status} />
+            <InfoRow label="Base fare" value={data.vehicle ? `₹${data.vehicle.baseFare}` : undefined} />
+            <InfoRow label="Price per km" value={data.vehicle ? `₹${data.vehicle.pricePerKM}` : undefined} />
+            <InfoRow label="Waiting charge" value={data.vehicle ? `₹${data.vehicle.waitingCharge}` : undefined} />
           </AnimatedCard>
 
           <AnimatedCard title="Documents" icon={<FileText size={18} />}>
@@ -152,6 +180,26 @@ export default function AdminVendorReviewPage() {
             <InfoRow label="Account Holder" value={data.bank?.accountHolderName} />
             <InfoRow label="IFSC Code" value={data.bank?.ifsc} />
             <InfoRow label="UPI ID" value={data.bank?.upi || "—"} />
+            <InfoRow label="Account ending" value={data.bank?.accountLast4 ? `•••• ${data.bank.accountLast4}` : undefined} />
+            <InfoRow label="Bank review" value={data.bank?.status} />
+          </AnimatedCard>
+
+          <AnimatedCard title="Authorization checks" icon={<ShieldCheck size={18} />}>
+            <ReviewCheck label="Partner application accepted" passed={data.vendorStatus === "approved"} />
+            <ReviewCheck label="Identity and vehicle documents reviewed" passed={data.documents?.status === "approved"} />
+            <ReviewCheck label="Bank details verified" passed={data.bank?.status === "verified"} />
+            <ReviewCheck label="Video KYC approved" passed={data.videoKycStatus === "approved"} />
+            <ReviewCheck label="Vehicle and pricing approved" passed={data.vehicle?.status === "approved"} />
+            {data.videoKycRejectionReason && <p className="rounded-xl bg-red-50 p-3 text-xs text-red-700">KYC note: {data.videoKycRejectionReason}</p>}
+            {data.isVendorBlocked && <p className="rounded-xl bg-red-50 p-3 text-xs text-red-700">This account is blocked. Remove the block before authorizing.</p>}
+            {actionError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-xs font-medium text-red-700">{actionError}</p>}
+            {data.vendorApprovedAt ? (
+              <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-bold text-emerald-800">Partner authorized</p>
+            ) : (
+              <button onClick={authorizePartner} disabled={!canAuthorize || actionLoading} className="w-full rounded-xl bg-emerald-700 px-4 py-3 text-sm font-bold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-40">
+                {actionLoading ? "Authorizing…" : "Mark partner authorized"}
+              </button>
+            )}
           </AnimatedCard>
 
           {data.vendorStatus === "pending" && (
@@ -166,15 +214,16 @@ export default function AdminVendorReviewPage() {
               </div>
 
               <p className="text-sm text-gray-500">
-                Verify documents carefully before approving.
+                Review the submitted vehicle, identity documents and payout details. Video KYC and vehicle pricing are separate required checks before final authorization.
               </p>
+              {actionError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-xs font-medium text-red-700">{actionError}</p>}
 
               <div className="flex flex-col gap-4">
                 <button
                   onClick={() => setShowApprove(true)}
                   className="py-3 rounded-2xl bg-gradient-to-r from-black to-gray-800 text-white font-semibold hover:opacity-90 transition"
                 >
-                  Approve Vendor
+                Accept partner request
                 </button>
 
                 <button
@@ -192,9 +241,9 @@ export default function AdminVendorReviewPage() {
       {/* APPROVE MODAL */}
       <ConfirmModal
         open={showApprove}
-        title="Approve Vendor?"
-        description="Confirm all information has been verified."
-        confirmText="Yes, Approve"
+        title="Accept partner request?"
+        description="Accept the submitted application and document review. Video KYC and vehicle pricing still need approval before final authorization."
+        confirmText="Accept request"
         loading={actionLoading}
         onClose={() => setShowApprove(false)}
         onConfirm={approveVendor}
@@ -228,6 +277,13 @@ function AnimatedCard({ title, icon, children }: any) {
       {children}
     </motion.div>
   );
+}
+
+function ReviewCheck({ label, passed }: { label: string; passed: boolean }) {
+  return <div className="flex items-center justify-between gap-3 border-b border-gray-100 pb-3 text-sm last:border-0 last:pb-0">
+    <span className="text-gray-600">{label}</span>
+    <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${passed ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>{passed ? "Approved" : "Pending"}</span>
+  </div>;
 }
 
 function DocPreview({ label, url }: any) {
@@ -331,6 +387,10 @@ function InfoRow({ label, value }: any) {
 }
 
 function StatusBadge({ status }: any) {
+  if (status === "authorized")
+    return <Badge text="Authorized" icon={<ShieldCheck size={14} />} className="bg-green-100 text-green-700" />;
+  if (status === "in_review")
+    return <Badge text="In review" icon={<Clock size={14} />} className="bg-blue-100 text-blue-700" />;
   if (status === "approved")
     return <Badge text="Approved" icon={<CheckCircle size={14} />} className="bg-green-100 text-green-700" />;
   if (status === "rejected")

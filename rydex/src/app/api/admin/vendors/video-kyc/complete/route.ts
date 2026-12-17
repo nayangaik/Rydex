@@ -1,9 +1,9 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import prisma from "@/lib/db";
+import { withAuth } from "@/lib/apiRoute";
 
-const SOCKET_SERVER = process.env.NEXT_PUBLIC_SOCKET_SERVER || "http://localhost:8000";
-
-export async function PATCH(req: NextRequest) {
+export const PATCH = withAuth(async (req, { role }) => {
+  if (role !== "admin") return NextResponse.json({ message: "Admin access required" }, { status: 403 });
   try {
     const body = await req.json();
     const { roomId, action, reason } = body;
@@ -66,4 +66,4 @@ export async function PATCH(req: NextRequest) {
       { status: 500 }
     );
   }
-}
+});

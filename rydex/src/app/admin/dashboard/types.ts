@@ -5,4 +5,5 @@ export interface Stats {
   approved: number;
   pending: number;
   rejected: number;
+  authorized?: number;
 }

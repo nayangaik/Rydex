@@ -21,6 +21,12 @@ type Status =
   | "rejected" | "expired" | "cancelled"
   | "payment" | "confirmed";
 
+type AcceptedRideInfo = {
+  driver?: { name?: string | null } | null;
+  vehicle?: { vehicleModel?: string | null; number?: string | null } | null;
+  pickupOtp?: string | null;
+};
+
 export default function CheckoutPage() {
   const params = useSearchParams();
 
@@ -43,9 +49,11 @@ export default function CheckoutPage() {
   const [bookingId,     setBookingId]     = useState<string | null>(null);
   const [status,        setStatus]        = useState<Status>("idle");
   const [paymentMethod, setPaymentMethod] = useState<"cash" | "online" | null>(null);
+  const [acceptedRide,  setAcceptedRide]  = useState<AcceptedRideInfo | null>(null);
 
   /* ── CREATE BOOKING ── */
   const handleCreateBooking = async () => {
+    setAcceptedRide(null);
     if (demoMode) {
       setBookingId(`demo-booking-${Date.now()}`);
       setStatus("requested");
@@ -240,6 +248,24 @@ export default function CheckoutPage() {
     const t = setTimeout(() => setStatus("payment"), 2000);
     return () => clearTimeout(t);
   }, [status]);
+
+  useEffect(() => {
+    if (!bookingId || !["awaiting_payment", "payment"].includes(status) || acceptedRide) return;
+    if (demoMode) {
+      setAcceptedRide({
+        driver: { name: "Rydex Partner" },
+        vehicle: { vehicleModel: "Your selected vehicle", number: "Demo" },
+        pickupOtp: "4821",
+      });
+      return;
+    }
+    let cancelled = false;
+    fetch(`/api/booking/${bookingId}`, { cache: "no-store" })
+      .then((response) => response.ok ? response.json() : null)
+      .then((booking) => { if (!cancelled && booking) setAcceptedRide(booking); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [bookingId, status, demoMode, acceptedRide]);
 
   /* ── label ── */
   const vehicleLabel = vehicle.charAt(0).toUpperCase() + vehicle.slice(1);
@@ -471,6 +497,27 @@ export default function CheckoutPage() {
                       <h3 className="text-2xl font-black text-zinc-900">Select Payment</h3>
                     </div>
 
+                    {acceptedRide && (
+                      <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+                        <div className="flex items-center gap-2 text-sm font-bold text-emerald-900">
+                          <CheckCircle2 size={17} /> Accepted by {acceptedRide.driver?.name || "your partner"}
+                        </div>
+                        {acceptedRide.vehicle && (
+                          <p className="mt-1 text-xs text-emerald-800">
+                            {acceptedRide.vehicle.vehicleModel || "Vehicle"}
+                            {acceptedRide.vehicle.number && acceptedRide.vehicle.number !== "Demo" ? ` · ${acceptedRide.vehicle.number}` : ""}
+                          </p>
+                        )}
+                        {acceptedRide.pickupOtp && (
+                          <div className="mt-3 rounded-xl border border-emerald-200 bg-white px-3 py-2.5">
+                            <p className="text-[10px] font-black uppercase tracking-wider text-emerald-700">Pickup OTP · show this to your partner</p>
+                            <p className="mt-1 font-mono text-2xl font-black tracking-[0.3em] text-zinc-900">{acceptedRide.pickupOtp}</p>
+                          </div>
+                        )}
+                        <p className="mt-2 text-xs leading-5 text-emerald-800">Confirm payment to lock in the ride. Live partner tracking opens after confirmation.</p>
+                      </div>
+                    )}
+
                     <div className="space-y-3">
                       {[
                         { id: "cash",   Icon: Banknote,    title: "Cash",           sub: "Pay driver after ride" },
@@ -600,7 +647,7 @@ export default function CheckoutPage() {
                     </div>
                     <motion.button
                       whileTap={{ scale: 0.95 }} whileHover={{ scale: 1.02 }}
-                      onClick={() => { setBookingId(null); setStatus("idle"); setPaymentMethod(null); }}
+                      onClick={() => { setBookingId(null); setStatus("idle"); setPaymentMethod(null); setAcceptedRide(null); }}
                       className="flex items-center gap-2 bg-zinc-900 text-white font-black text-sm px-6 py-3.5 rounded-2xl hover:bg-black transition-colors"
                     >
                       <RotateCcw size={14} /> Book Again

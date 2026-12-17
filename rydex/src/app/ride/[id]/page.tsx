@@ -38,6 +38,7 @@ interface BookingDetails {
   userMobileNumber: string;
   driverMobileNumber: string;
   pickupOtp?: string;
+  dropOtp?: string;
 }
 
 /* ─── STATUS CONFIG ──────────────────────────────────────────────────── */
@@ -178,6 +179,9 @@ export default function RidePage() {
       /* close chat if ride moves past confirmed */
       if (data.status && data.status !== "confirmed") setChatOpen(false);
     };
+    const onOtpIssued = (data: { bookingId: string; kind: "pickup" | "drop" }) => {
+      if (data.bookingId === id && (data.kind === "pickup" || data.kind === "drop")) void fetchBooking();
+    };
     const onAssigned = (data: { bookingId: string; driver?: BookingDetails["driver"]; driverMobileNumber?: string }) => {
       if (data.bookingId !== id) return;
       setBooking(prev => prev ? { ...prev, ...(data.driver ? { driver: data.driver } : {}), ...(data.driverMobileNumber ? { driverMobileNumber: data.driverMobileNumber } : {}) } : null);
@@ -189,12 +193,16 @@ export default function RidePage() {
     socket.on("driver-location", onLocation);
     socket.on("booking-updated", onBooking);
     socket.on("driver-assigned", onAssigned);
+    socket.on("pickup-otp-issued", onOtpIssued);
+    socket.on("drop-otp-issued", onOtpIssued);
     return () => {
       socket.off("connect", join);
       unbindRefresh();
       socket.off("driver-location", onLocation);
       socket.off("booking-updated", onBooking);
       socket.off("driver-assigned", onAssigned);
+      socket.off("pickup-otp-issued", onOtpIssued);
+      socket.off("drop-otp-issued", onOtpIssued);
     };
   }, [id, booking, demoMode, fetchBooking]);
 
@@ -608,7 +616,11 @@ function PanelContent({
       {demoMode && status === "confirmed" && (
         <div className="mx-5 lg:mx-6 rounded-2xl border border-amber-200 bg-amber-50 p-4">
           <p className="text-xs font-bold uppercase tracking-wider text-amber-900">Demo pickup verification</p>
-          <p className="mt-1 text-xs text-amber-800">Share the pickup OTP <strong>{booking.pickupOtp}</strong> with the partner to start the ride.</p>
+          <p className="mt-1 text-xs text-amber-800">Show this code to your partner after pickup. They’ll enter it to start the ride.</p>
+          <div className="mt-3 rounded-xl border border-amber-200 bg-white px-4 py-3 text-center">
+            <p className="text-[10px] font-black uppercase tracking-[0.18em] text-amber-700">Your pickup OTP</p>
+            <p className="mt-1 font-mono text-3xl font-black tracking-[0.35em] text-zinc-950">{booking.pickupOtp}</p>
+          </div>
           <div className="mt-3 flex gap-2">
             <input
               value={demoOtp}
@@ -630,6 +642,22 @@ function PanelContent({
           <p className="text-xs font-bold uppercase tracking-wider text-emerald-900">Ride in progress</p>
           <p className="mt-1 text-xs text-emerald-800">The demo partner is on the route to your destination.</p>
           <button onClick={onDemoFinish} className="mt-3 w-full rounded-xl bg-emerald-700 px-4 py-3 text-sm font-bold text-white hover:bg-emerald-800">Mark Ride Finished</button>
+        </div>
+      )}
+
+      {!demoMode && status === "confirmed" && booking.pickupOtp && (
+        <div className="mx-5 lg:mx-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-emerald-700">Pickup OTP</p>
+          <p className="mt-1 text-2xl font-black tracking-[0.24em] text-emerald-950">{booking.pickupOtp}</p>
+          <p className="mt-1 text-xs text-emerald-800">Show this code to your partner when they arrive. Your ride starts after they verify it.</p>
+        </div>
+      )}
+
+      {!demoMode && status === "started" && booking.dropOtp && (
+        <div className="mx-5 lg:mx-6 rounded-2xl border border-blue-200 bg-blue-50 p-4">
+          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-blue-700">Drop-off OTP</p>
+          <p className="mt-1 text-2xl font-black tracking-[0.24em] text-blue-950">{booking.dropOtp}</p>
+          <p className="mt-1 text-xs text-blue-800">Share this code with your partner at the destination to complete the ride.</p>
         </div>
       )}
 
@@ -770,12 +798,6 @@ function PanelContent({
             <div className="flex-1 min-w-0">
               <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider mb-0.5">Pickup</p>
               <p className="text-sm text-zinc-800 leading-snug">{booking.pickupAddress || "—"}</p>
-              {booking.pickupOtp && status === "confirmed" && (
-                <div className="mt-1.5 inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-100 px-2.5 py-1 rounded-lg">
-                  <p className="text-emerald-700 text-xs font-black tracking-widest font-mono">{booking.pickupOtp}</p>
-                  <p className="text-emerald-600 text-[10px] font-semibold">OTP</p>
-                </div>
-              )}
             </div>
           </div>
           <div className="flex gap-3 p-4">

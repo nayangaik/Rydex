@@ -64,7 +64,7 @@ export default function PartnerVehiclePage() {
         if (vehicle) {
           setVehicleType(vehicle.type);
           setVehicleNumber(vehicle.number);
-          setVehicleModel(vehicle.model);
+          setVehicleModel(vehicle.vehicleModel ?? vehicle.model ?? "");
         }
       } catch (err) {
         console.error("Vehicle fetch failed");
