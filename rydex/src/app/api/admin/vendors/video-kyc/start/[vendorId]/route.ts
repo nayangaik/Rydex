@@ -4,7 +4,7 @@ import crypto from "crypto";
 import { withAuth } from "@/lib/apiRoute";
 
 export const PATCH = withAuth(async (_req, { role, params }) => {
-  if (role !== "admin") return NextResponse.json({ message: "Admin access required" }, { status: 403 });
+  if (role !== "ADMIN") return NextResponse.json({ message: "Admin access required" }, { status: 403 });
   try {
     const { vendorId } = params;
     

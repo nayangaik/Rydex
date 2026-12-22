@@ -8,7 +8,7 @@ import { withAuth } from "@/lib/apiRoute";
    Auth is enforced by middleware for all /api/* routes.
 ────────────────────────────────────────────────────────── */
 export const GET = withAuth(async (_req, { role, params }) => {
-  if (role !== "admin") return NextResponse.json({ message: "Admin access required" }, { status: 403 });
+  if (role !== "ADMIN") return NextResponse.json({ message: "Admin access required" }, { status: 403 });
   try {
     const { id } = params;
 

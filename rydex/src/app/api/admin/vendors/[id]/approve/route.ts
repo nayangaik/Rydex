@@ -3,7 +3,7 @@ import prisma from "@/lib/db";
 import { withAuth } from "@/lib/apiRoute";
 
 export const POST = withAuth(async (_req, { role, params }) => {
-  if (role !== "admin") return NextResponse.json({ message: "Admin access required" }, { status: 403 });
+  if (role !== "ADMIN") return NextResponse.json({ message: "Admin access required" }, { status: 403 });
   try {
     const { id } = params;
 
@@ -11,7 +11,7 @@ export const POST = withAuth(async (_req, { role, params }) => {
       where: { id },
       select: { vendorOnboardingStep: true, ownedVehicle: true, partnerDocs: true, partnerBank: true, role: true },
     });
-    if (!user || !["vendor", "partner"].includes(user.role)) return NextResponse.json({ message: "Partner application not found" }, { status: 404 });
+    if (!user || user.role !== "VENDOR") return NextResponse.json({ message: "Partner application not found" }, { status: 404 });
     if (!user.ownedVehicle || !user.partnerDocs || !user.partnerBank) {
       return NextResponse.json({ message: "The partner must submit vehicle details, documents, and bank details before review." }, { status: 409 });
     }
@@ -21,7 +21,7 @@ export const POST = withAuth(async (_req, { role, params }) => {
     await prisma.user.update({
       where: { id },
       data: {
-        role: "partner",
+        role: "VENDOR",
         vendorStatus: "approved",
         videoKycStatus: "pending",
         vendorOnboardingStep: step,

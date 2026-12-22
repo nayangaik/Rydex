@@ -26,7 +26,7 @@ export const POST = withAuth(async (req, { userId, params }) => {
       where: { id: userId },
       select: { role: true }
     });
-    if (caller?.role !== "admin") {
+    if (caller?.role !== "ADMIN") {
       return NextResponse.json({ message: "Forbidden" }, { status: 403 });
     }
 

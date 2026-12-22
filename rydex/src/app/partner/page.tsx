@@ -62,7 +62,7 @@ export default async function PartnerFleetPage() {
     },
   });
 
-  if (!partner || (partner.role !== "vendor" && partner.role !== "partner")) {
+  if (!partner || partner.role !== "VENDOR") {
     redirect("/");
   }
 

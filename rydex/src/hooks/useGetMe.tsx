@@ -2,36 +2,53 @@
 
 import { AppDispatch } from '@/redux/store'
 import { setUserData } from '@/redux/userSlice'
+import api, { refreshAccessToken } from '@/lib/api'
+import type { UserData } from '@/types/auth.types'
 import axios from 'axios'
 import { useEffect } from 'react'
+import { setInMemoryAccessToken } from '@/lib/accessTokenStore'
 import { useDispatch } from 'react-redux'
 
-function useGetMe(enabled: boolean) {
+type CurrentUserResponse = {
+  sessionId: string
+  user: UserData
+}
+
+function useGetMe() {
   const dispatch = useDispatch<AppDispatch>()
 
   useEffect(() => {
-    if (!enabled) return // ✅ SAFE
-
     let cancelled = false
 
-    const getMe = async () => {
+    const fetchUser = async () => {
       try {
-        const result = await axios.get('/api/me')
-        console.log(result)
+        // The browser sends the HttpOnly refresh cookie; JavaScript never reads it.
+        const accessToken = await refreshAccessToken()
+
+        if (!accessToken) {
+          if (!cancelled) dispatch(setUserData(null))
+          return
+        }
+
+        const { data } = await api.get<CurrentUserResponse>('/api/auth/me')
         if (!cancelled) {
-          dispatch(setUserData(result.data))
+          dispatch(setUserData({ ...data.user, sessionId: data.sessionId }))
         }
       } catch (error) {
-        console.error('GET ME FAILED:', error)
+        console.error('Failed to restore the current user session:', error)
+        if (axios.isAxiosError(error) && [401, 403].includes(error.response?.status ?? 0) && !cancelled) {
+          setInMemoryAccessToken(null)
+          dispatch(setUserData(null))
+        }
       }
     }
 
-    getMe()
+    void fetchUser()
 
     return () => {
       cancelled = true
     }
-  }, [enabled, dispatch])
+  }, [dispatch])
 }
 
 export default useGetMe

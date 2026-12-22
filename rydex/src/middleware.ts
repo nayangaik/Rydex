@@ -44,13 +44,13 @@ export async function middleware(req: NextRequest) {
 
     // 5. Admin route protection
     if (pathname.startsWith("/admin")) {
-        if (role !== "admin") {
+        if (role !== "ADMIN") {
             return NextResponse.redirect(new URL("/", req.nextUrl));
         }
         return NextResponse.next();
     }
 
-    // 6. Partner / vendor route protection (vendor == partner in this app)
+    // 6. Partner / vendor pages use the VENDOR role
     if (pathname.startsWith("/partner") || pathname.startsWith("/vendor")) {
         // Allow onboarding pages for users becoming partners
         if (
@@ -60,7 +60,7 @@ export async function middleware(req: NextRequest) {
             return NextResponse.next();
         }
 
-        if (role !== "partner" && role !== "vendor") {
+        if (role !== "VENDOR") {
             return NextResponse.redirect(new URL("/", req.nextUrl));
         }
         return NextResponse.next();

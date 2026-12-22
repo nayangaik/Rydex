@@ -90,24 +90,24 @@ export function useAuthModal(open: boolean, onClose: () => void) {
   // ─── Auth helpers ─────────────────────────────────────────────────────────
 
   const finishAuthentication = (data: AuthResponse) => {
-    if (!data.accessToken) {
+    if (!data.accessToken || !data.sessionId || !data.userId || !data.role) {
       toast.error(
-        "Authentication completed without an access token. Please try signing in again."
+        "Authentication completed without valid session details. Please try signing in again."
       );
       return;
     }
 
     setAccessToken(data.accessToken);
     const signup = signupCredentials.current;
-    const role = data.role?.toUpperCase();
+    const role = data.role;
     dispatch(
       setUserData({
         id: data.userId,
         _id: data.userId,
+        sessionId: data.sessionId,
         name: data.name ?? signup?.name,
         email: data.email ?? signup?.email,
-        role:
-          role === "VENDOR" ? "vendor" : role === "ADMIN" ? "admin" : "user",
+        role,
       })
     );
     setPassword("");
@@ -188,7 +188,10 @@ export function useAuthModal(open: boolean, onClose: () => void) {
         showOtpStep("STEP_UP_MFA", response.data.message || "Verify this device to finish signing in.");
       } else if (response.data.nextStep === "ACCOUNT_RECOVERY_MFA_VERIFICATION") {
         showOtpStep("ACCOUNT_RECOVERY_MFA", response.data.message || "Verify account ownership to recover your account.");
-      } else {
+      } else if (response.data.action === "SIGNUP_REQUIRED" || response.data.nextStep === "SIGNUP") {
+         setStep("signup");
+         toast.error(response.data.message || "Please sign up first to create your account.");
+       }else {
         toast.error(response.data.message || "The server returned an unsupported sign-in step.");
       }
     } catch (error: unknown) {
@@ -358,8 +361,17 @@ export function useAuthModal(open: boolean, onClose: () => void) {
     );
   };
 
-  const restartSignupAfterRiskLimit = (message: string) => {
+  const restartSignupFlow = (message: string) => {
     setStep("signup");
+    setOtpMode("EMAIL_VERIFICATION");
+    setOtp(EMPTY_OTP);
+    setRecoveryContinuation(false);
+    setResendSeconds(0);
+    toast.error(message);
+  };
+
+  const restartSigninFlow = (message: string) => {
+    setStep("login");
     setOtpMode("EMAIL_VERIFICATION");
     setOtp(EMPTY_OTP);
     setRecoveryContinuation(false);
@@ -371,14 +383,15 @@ export function useAuthModal(open: boolean, onClose: () => void) {
     const status = (error as AxiosError).response?.status;
     const data = errorData(error);
 
-    if (
-      otpMode === "RISK_OTP_VERIFICATION" &&
-      data.action === "RESTART_SIGNUP"
-    ) {
-      restartSignupAfterRiskLimit(
-        data.message ||
-        "Start sign-up again to receive a new verification challenge."
+    if (data.action === "RESTART_SIGNUP") {
+      restartSignupFlow(
+        data.message || "Please sign up again to request a new OTP."
       );
+      return;
+    }
+
+    if (data.action === "RESTART_SIGNIN") {
+      restartSigninFlow(data.message || "Please sign in again to request a new OTP.");
       return;
     }
 
@@ -450,7 +463,7 @@ export function useAuthModal(open: boolean, onClose: () => void) {
         otpMode === "RISK_OTP_VERIFICATION" &&
         data.action === "RESTART_SIGNUP"
       ) {
-        restartSignupAfterRiskLimit(
+        restartSignupFlow(
           data.message ||
           "Start sign-up again to receive a new verification challenge."
         );

@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { withAuth } from "@/lib/apiRoute";
+import type { UserRole } from "@/types/auth.types";
 
 const serviceUrl = process.env.USER_SERVICE_URL ?? "http://localhost:5003";
 
-function serviceHeaders(actorId: string, role: string) {
+function serviceHeaders(actorId: string, role: UserRole) {
   return {
     "Content-Type": "application/json",
     "x-internal-service-token": process.env.INTERNAL_SERVICE_TOKEN ?? "",
@@ -14,7 +15,7 @@ function serviceHeaders(actorId: string, role: string) {
 
 /** GET /api/admin/users/[userId] — fetch account + profile + requests */
 export const GET = withAuth(async (_req, { userId: actorId, role, params }) => {
-  if (role !== "admin") return NextResponse.json({ error: "Admin access required" }, { status: 403 });
+  if (role !== "ADMIN") return NextResponse.json({ error: "Admin access required" }, { status: 403 });
   try {
     const response = await fetch(
       `${serviceUrl}/api/users/${encodeURIComponent(params.userId)}`,
@@ -28,7 +29,7 @@ export const GET = withAuth(async (_req, { userId: actorId, role, params }) => {
 
 /** PATCH /api/admin/users/[userId] — suspend or reactivate */
 export const PATCH = withAuth(async (req, { userId: actorId, role, params }) => {
-  if (role !== "admin") return NextResponse.json({ error: "Admin access required" }, { status: 403 });
+  if (role !== "ADMIN") return NextResponse.json({ error: "Admin access required" }, { status: 403 });
   try {
     const response = await fetch(
       `${serviceUrl}/api/users/${encodeURIComponent(params.userId)}/status`,

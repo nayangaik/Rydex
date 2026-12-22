@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { withAuth } from "@/lib/apiRoute";
+import type { UserRole } from "@/types/auth.types";
 
 const serviceUrl = process.env.USER_SERVICE_URL ?? "http://localhost:5003";
-async function callService(path: string, userId: string, role: string, init?: RequestInit) {
+async function callService(path: string, userId: string, role: UserRole, init?: RequestInit) {
   return fetch(`${serviceUrl}${path}`, {
     ...init,
     headers: {

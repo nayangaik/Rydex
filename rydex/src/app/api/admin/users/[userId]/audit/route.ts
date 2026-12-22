@@ -5,7 +5,7 @@ const serviceUrl = process.env.USER_SERVICE_URL ?? "http://localhost:5003";
 
 /** GET /api/admin/users/[userId]/audit — audit log for a specific user */
 export const GET = withAuth(async (_req, { userId: actorId, role, params }) => {
-  if (role !== "admin") return NextResponse.json({ error: "Admin access required" }, { status: 403 });
+  if (role !== "ADMIN") return NextResponse.json({ error: "Admin access required" }, { status: 403 });
   try {
     const response = await fetch(
       `${serviceUrl}/api/users/${encodeURIComponent(params.userId)}/audit`,

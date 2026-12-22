@@ -7,7 +7,7 @@ import PartnerRideHistory from "@/components/PartnerRideHistory";
 export default async function PartnerHistoryPage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/");
-  if (session.user.role !== "vendor" && session.user.role !== "partner") redirect("/");
+  if (session.user.role !== "VENDOR") redirect("/");
 
   return (
     <div className="min-h-screen bg-zinc-50 text-zinc-950">

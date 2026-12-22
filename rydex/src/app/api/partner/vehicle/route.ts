@@ -51,9 +51,9 @@ export const POST = withAuth(async (req, { userId }) => {
 
     const user = await prisma.user.findUnique({ where: { id: userId }, select: { vendorOnboardingStep: true } });
     if (user && user.vendorOnboardingStep < 1) {
-       await prisma.user.update({ where: { id: userId }, data: { role: "vendor", vendorOnboardingStep: 1 } });
+       await prisma.user.update({ where: { id: userId }, data: { role: "VENDOR", vendorOnboardingStep: 1 } });
     } else {
-       await prisma.user.update({ where: { id: userId }, data: { role: "vendor" } });
+       await prisma.user.update({ where: { id: userId }, data: { role: "VENDOR" } });
     }
 
     return NextResponse.json({ vehicle });

@@ -12,6 +12,7 @@ import axios from "axios";
 
 import { AppDispatch, RootState } from "@/redux/store";
 import { setUserData } from "@/redux/userSlice";
+import type { UserRole } from "@/types/auth.types";
 
 import AuthModal from "./auth/AuthModal";
 import NavDesktopLinks from "./NavDesktopLinks";
@@ -27,12 +28,12 @@ export interface NavLinkItem {
 }
 
 const getNavLinks = (
-  role?: string,
+  role?: UserRole,
   authenticated = false,
   pendingCount = 0,
   activeCount = 0
 ): NavLinkItem[] => {
-  if (role === "vendor" || role === "partner") {
+  if (role === "VENDOR") {
     return [
       {
         label: "My Fleet",
@@ -57,7 +58,7 @@ const getNavLinks = (
 
   // Admins use their profile menu and admin dashboard; customer links are for
   // regular authenticated users only.
-  if (role === "admin") return [];
+  if (role === "ADMIN") return [];
 
   if (authenticated) {
     return [
@@ -103,7 +104,7 @@ export default function Nav() {
 
   /* Fetch vendor counts */
   useEffect(() => {
-    if (userData?.role !== "vendor" && userData?.role !== "partner") return;
+    if (userData?.role !== "VENDOR") return;
 
     const fetchCounts = async () => {
       try {
@@ -161,7 +162,7 @@ export default function Nav() {
         <div className="max-w-7xl mx-auto px-4 md:px-8 flex items-center justify-between">
           {/* LOGO */}
           <Link
-            href="/home"
+            href="/"
             onClick={() => {
               setMenuOpen(false);
               setProfileOpen(false);

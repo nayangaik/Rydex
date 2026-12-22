@@ -3,6 +3,7 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
 import bcrypt from "bcryptjs";
 import prisma from "@/lib/db";
+import type { UserRole } from "@/types/auth.types";
 
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
@@ -68,7 +69,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
               email: user.email as string,
               image: user.image ?? "",
               isVerified: true,
-              role: "user",
+              role: "RIDER",
             }
           });
         }
@@ -119,7 +120,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     async session({ session, token }) {
       if (token) {
         session.user.id = token.id as string;
-        session.user.role = token.role as string;
+        session.user.role = token.role as UserRole;
       }
       return session;
     },

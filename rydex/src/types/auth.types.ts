@@ -36,16 +36,19 @@ export type AuthNextStep =
   | "ACCOUNT_RECOVERY"
   | "SIGNUP";
 
+export type UserRole = "RIDER" | "VENDOR" | "ADMIN";
+
 // ─── 2. API response shapes ───────────────────────────────────────────────────
 
 /** Unified shape of every response from the auth-service REST endpoints. */
 export type AuthResponse = {
   nextStep?: AuthNextStep;
   accessToken?: string;
+  sessionId?: string;
   userId?: string;
   name?: string;
   email?: string;
-  role?: string;
+  role?: UserRole;
   message?: string;
   action?: string;
   attemptsRemaining?: number;
@@ -82,7 +85,7 @@ import type { NextRequest, NextResponse } from "next/server";
 export type AuthRouteContext = {
   params: Record<string, string>;
   userId: string;
-  role: string;
+  role: UserRole;
 };
 
 /** Signature of a handler wrapped with `withAuth`. */
@@ -97,9 +100,10 @@ export type ProtectedHandler = (
 export interface UserData {
   _id?: string;
   id?: string;
+  sessionId?: string;
   name?: string;
   email?: string;
-  role?: "user" | "vendor" | "admin" | "partner";
+  role?: UserRole;
   image?: string;
   vendorOnboardingStep?: number;
   vendorStatus?: "pending" | "approved" | "rejected";
@@ -122,13 +126,13 @@ import type { DefaultSession } from "next-auth";
 
 declare module "next-auth" {
   interface User {
-    role?: string;
+    role?: UserRole;
   }
 
   interface Session {
     user: {
       id: string;
-      role?: string;
+      role?: UserRole;
     } & DefaultSession["user"];
   }
 }
@@ -136,6 +140,6 @@ declare module "next-auth" {
 declare module "next-auth/jwt" {
   interface JWT {
     id?: string;
-    role?: string;
+    role?: UserRole;
   }
 }

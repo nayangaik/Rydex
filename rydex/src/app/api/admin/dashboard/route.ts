@@ -3,17 +3,17 @@ import prisma from "@/lib/db";
 import { withAuth } from "@/lib/apiRoute";
 
 export const GET = withAuth(async (_req, { role }) => {
-  if (role !== "admin") return NextResponse.json({ error: "Admin access required" }, { status: 403 });
+  if (role !== "ADMIN") return NextResponse.json({ error: "Admin access required" }, { status: 403 });
   try {
     const [totalVendors, approved, pending, rejected] = await Promise.all([
-      prisma.user.count({ where: { role: { in: ["vendor", "partner"] } } }),
-      prisma.user.count({ where: { role: { in: ["vendor", "partner"] }, vendorStatus: "approved" } }),
-      prisma.user.count({ where: { role: { in: ["vendor", "partner"] }, vendorStatus: "pending" } }),
-      prisma.user.count({ where: { role: { in: ["vendor", "partner"] }, vendorStatus: "rejected" } }),
+      prisma.user.count({ where: { role: "VENDOR" } }),
+      prisma.user.count({ where: { role: "VENDOR", vendorStatus: "approved" } }),
+      prisma.user.count({ where: { role: "VENDOR", vendorStatus: "pending" } }),
+      prisma.user.count({ where: { role: "VENDOR", vendorStatus: "rejected" } }),
     ]);
 
     const authorizationCandidates = await prisma.user.findMany({
-      where: { role: { in: ["vendor", "partner"] }, vendorStatus: "approved", videoKycStatus: "approved" },
+      where: { role: "VENDOR", vendorStatus: "approved", videoKycStatus: "approved" },
       select: {
         id: true,
         name: true,
@@ -45,10 +45,10 @@ export const GET = withAuth(async (_req, { role }) => {
 
     const stats = { totalVendors, approved, pending, rejected, authorized };
 
-    // 2. Pending Vendors — include both 'vendor' and 'partner' roles
+    // 2. Pending vendors
     const pendingVendorsData = await prisma.user.findMany({
       where: {
-        role: { in: ["vendor", "partner"] },
+        role: "VENDOR",
         vendorStatus: "pending",
       },
       select: { id: true, name: true, email: true, vendorStatus: true }
@@ -64,7 +64,7 @@ export const GET = withAuth(async (_req, { role }) => {
     // 3. Pending Vehicles — only for vendors whose profile is already approved
     const approvedVendors = await prisma.user.findMany({
       where: {
-        role: { in: ["vendor", "partner"] },
+        role: "VENDOR",
         vendorStatus: "approved",
       },
       select: { id: true }

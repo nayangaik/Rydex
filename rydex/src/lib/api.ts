@@ -14,15 +14,17 @@ export function getDeviceId(): string | null {
   return deviceId;
 }
 
-const api = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_GATEWAY,
-  withCredentials: true,
-});
+// Use the gateway for all Axios requests, including components that import the
+// Axios singleton directly. Relative fetch() calls remain Next.js BFF routes.
+axios.defaults.baseURL = process.env.NEXT_PUBLIC_GATEWAY || "http://localhost:5000";
+axios.defaults.withCredentials = true;
+const api = axios;
 
 type RetriableRequest = InternalAxiosRequestConfig & { _retriedAfterRefresh?: boolean };
 let refreshRequest: Promise<string | null> | null = null;
 
 export function refreshAccessToken(): Promise<string | null> {
+
   if (!refreshRequest) {
     refreshRequest = api.post<{ accessToken?: string }>("/api/auth/refresh", {})
       .then(({ data }) => {
@@ -30,8 +32,14 @@ export function refreshAccessToken(): Promise<string | null> {
         setInMemoryAccessToken(data.accessToken);
         return data.accessToken;
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         setInMemoryAccessToken(null);
+        if (!axios.isAxiosError(error) || error.response?.status !== 401) {
+          console.error("Refresh-token request failed.", {
+            status: axios.isAxiosError(error) ? error.response?.status : undefined,
+            message: error instanceof Error ? error.message : "Unknown error",
+          });
+        }
         return null;
       })
       .finally(() => { refreshRequest = null; });
@@ -40,6 +48,7 @@ export function refreshAccessToken(): Promise<string | null> {
 }
 
 api.interceptors.request.use(async (config) => {
+
   const deviceId = getDeviceId();
   if (deviceId) config.headers.set("x-device-id", deviceId);
   let accessToken = getInMemoryAccessToken();
@@ -50,12 +59,14 @@ api.interceptors.request.use(async (config) => {
 });
 
 api.interceptors.response.use((response) => response, async (error: AxiosError) => {
+
   const original = error.config as RetriableRequest | undefined;
   const status = error.response?.status;
   const requestUrl = original?.url || "";
   const isAuthFlowRequest = /\/api\/auth\/(register|signin|verify-otp|resend-otp|refresh|login|forgot-password|verify-password-reset-otp|reset-password)(?:\?|$)/.test(requestUrl);
+  const errorCode = (error.response?.data as { code?: string } | undefined)?.code;
 
-  if (status !== 401 || !original || original._retriedAfterRefresh || isAuthFlowRequest || !original.headers.get("Authorization")) {
+  if (status !== 401 || errorCode !== "ACCESS_TOKEN_EXPIRED" || !original || original._retriedAfterRefresh || isAuthFlowRequest || !original.headers.get("Authorization")) {
     return Promise.reject(error);
   }
 

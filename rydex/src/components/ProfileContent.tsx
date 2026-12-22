@@ -18,9 +18,8 @@ export default function ProfileContent({
   mobile,
   onClose,
 }: ProfileContentProps) {
-  const isAdmin = userData.role === "admin";
-  const isPartnerOrVendor =
-    userData.role === "vendor" || userData.role === "partner";
+  const isAdmin = userData.role === "ADMIN";
+  const isPartnerOrVendor = userData.role === "VENDOR";
 
   return (
     <div className={mobile ? "p-6 pb-10" : "p-5"}>

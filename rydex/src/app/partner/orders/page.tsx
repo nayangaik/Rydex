@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import Nav from "@/components/Nav";
 import OrdersHub from "./OrdersHub";
 import type { Metadata } from "next";
+import type { UserRole } from "@/types/auth.types";
 
 export const metadata: Metadata = {
   title: "Orders Hub — Rydex Partner",
@@ -17,7 +18,7 @@ export default async function PartnerOrdersPage() {
     redirect("/");
   }
 
-  let user: { role?: string; vendorOnboardingStep?: number; vendorStatus?: string } | null = null;
+  let user: { role?: UserRole; vendorOnboardingStep?: number; vendorStatus?: string } | null = null;
   let vehicle: { status?: string } | null = null;
 
   try {
@@ -37,7 +38,7 @@ export default async function PartnerOrdersPage() {
   }
 
   // Only vendor / partner roles allowed
-  if (user?.role !== "vendor" && user?.role !== "partner") {
+  if (user?.role !== "VENDOR") {
     redirect("/");
   }
 

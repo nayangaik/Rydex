@@ -107,7 +107,7 @@ export default function PartnerVehiclePage() {
         vehicleModel,
       });
 
-      await update({ role: "vendor" });
+      await update({ role: "VENDOR" });
 
       router.push("/partner/onboard/documents");
     } catch (err: any) {

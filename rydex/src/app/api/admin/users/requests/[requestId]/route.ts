@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { withAuth } from "@/lib/apiRoute";
 
 export const PATCH = withAuth(async (req, { userId, role, params }) => {
-  if (role !== "admin") return NextResponse.json({ error: "Admin access required" }, { status: 403 });
+  if (role !== "ADMIN") return NextResponse.json({ error: "Admin access required" }, { status: 403 });
   try {
     const response = await fetch(`${process.env.USER_SERVICE_URL ?? "http://localhost:5003"}/api/users/requests/${encodeURIComponent(params.requestId)}`, {
       method: "PATCH",

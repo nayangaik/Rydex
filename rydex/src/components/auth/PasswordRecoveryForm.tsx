@@ -21,7 +21,7 @@ export function PasswordRecoveryForm({ email, loading, stage, onSendCode, onVeri
 
   return <motion.div key={`recovery-${stage}`} initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16 }}>
     <h2 className="text-xl font-semibold">{stage === "email" ? "Reset your password" : stage === "otp" ? "Verify your email" : "Choose a new password"}</h2>
-    <p className="mt-2 text-sm text-gray-500">{stage === "email" ? "We’ll send a verification code to your registered email." : `Code sent to ${address}.`}</p>
+    <p className="mt-2 text-sm text-gray-500">{stage === "email" ? "We’ll send a verification code to your registered email." : `If an eligible account exists, a code was sent to ${address}.`}</p>
     <div className="mt-5 space-y-3">
       {stage === "email" && <input type="email" autoComplete="email" placeholder="Email" value={address} onChange={(e) => setAddress(e.target.value)} className="w-full rounded-xl border border-black/20 px-4 py-3 text-sm outline-none" />}
       {stage === "otp" && <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="6-digit code" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))} className="w-full rounded-xl border border-black/20 px-4 py-3 text-sm outline-none" />}

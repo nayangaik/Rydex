@@ -28,7 +28,7 @@ export default function VideoKYCPage() {
       ? params.roomId[0]
       : null;
 
-  const isAdmin = userData?.role === "admin";
+  const isAdmin = userData?.role === "ADMIN";
 
   const [joined, setJoined] = useState(false);
   const [loading, setLoading] = useState(false);

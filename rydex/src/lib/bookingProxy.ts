@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { UserRole } from "@/types/auth.types";
 
-export async function forwardBookingRequest(req: NextRequest, userId: string, role: string, path: string[]) {
+export async function forwardBookingRequest(req: NextRequest, userId: string, role: UserRole, path: string[]) {
   const base = process.env.BOOKING_SERVICE_URL;
   const token = process.env.INTERNAL_SERVICE_TOKEN;
   if (!base || !token) return NextResponse.json({ success: false, message: "Booking service is not configured" }, { status: 503 });
