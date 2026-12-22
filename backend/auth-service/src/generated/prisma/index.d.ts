@@ -71,8 +71,7 @@ export namespace $Enums {
   export const UserRole: {
   RIDER: 'RIDER',
   VENDOR: 'VENDOR',
-  ADMIN: 'ADMIN',
-  SUPPORT: 'SUPPORT'
+  ADMIN: 'ADMIN'
 };
 
 export type UserRole = (typeof UserRole)[keyof typeof UserRole]

@@ -15,9 +15,7 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
-  // DATABASE_URL must include ?schema=auth
-  // e.g. postgresql://user:pass@localhost:5432/rydex?schema=auth
+  // Connection URL is configured in prisma.config.ts.
 }
 
 // ── ENUMS ────────────────────────────────────────────────────
@@ -36,7 +34,6 @@ enum UserRole {
   RIDER
   VENDOR
   ADMIN
-  SUPPORT
 
   @@map("user_role")
 }
