@@ -21,6 +21,15 @@ axios.defaults.withCredentials = true;
 const api = axios;
 
 type RetriableRequest = InternalAxiosRequestConfig & { _retriedAfterRefresh?: boolean };
+type RefreshErrorResponse = { code?: string; message?: string };
+
+export class RefreshTokenMissingError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RefreshTokenMissingError";
+  }
+}
+
 let refreshRequest: Promise<string | null> | null = null;
 
 export function refreshAccessToken(): Promise<string | null> {
@@ -34,6 +43,14 @@ export function refreshAccessToken(): Promise<string | null> {
       })
       .catch((error: unknown) => {
         setInMemoryAccessToken(null);
+        if (axios.isAxiosError<RefreshErrorResponse>(error)) {
+          const response = error.response?.data;
+          if (response?.code === "REFRESH_TOKEN_MISSING") {
+            throw new RefreshTokenMissingError(
+              response.message ?? "Please sign in again."
+            );
+          }
+        }
         if (!axios.isAxiosError(error) || error.response?.status !== 401) {
           console.error("Refresh-token request failed.", {
             status: axios.isAxiosError(error) ? error.response?.status : undefined,
@@ -53,7 +70,13 @@ api.interceptors.request.use(async (config) => {
   if (deviceId) config.headers.set("x-device-id", deviceId);
   let accessToken = getInMemoryAccessToken();
   const isAuthRequest = (config.url || "").includes("/api/auth/");
-  if (!accessToken && !isAuthRequest) accessToken = await refreshAccessToken();
+  if (!accessToken && !isAuthRequest) {
+    try {
+      accessToken = await refreshAccessToken();
+    } catch (error) {
+      if (!(error instanceof RefreshTokenMissingError)) throw error;
+    }
+  }
   if (accessToken) config.headers.set("Authorization", `Bearer ${accessToken}`);
   return config;
 });

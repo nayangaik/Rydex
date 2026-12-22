@@ -98,13 +98,13 @@ export type ProtectedHandler = (
 
 /** Shape of a logged-in user stored in the Redux `user` slice. */
 export interface UserData {
-  _id?: string;
-  id?: string;
+  userId?: string;
   sessionId?: string;
+  accessToken?: string;
   name?: string;
   email?: string;
   role?: UserRole;
-  image?: string;
+  image?: string | null;
   vendorOnboardingStep?: number;
   vendorStatus?: "pending" | "approved" | "rejected";
   videoKycStatus?:

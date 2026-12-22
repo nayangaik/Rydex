@@ -11,6 +11,7 @@ import { signIn } from "next-auth/react";
 import type { AuthNextStep, AuthResponse, AuthStep, OtpMode, SignupCredentials } from "@/types/auth.types";
 import { useToast } from "@/contexts/ToastContext";
 
+
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const EMPTY_OTP = ["", "", "", "", "", ""];
 const OTP_RESEND_COOLDOWN_SECONDS = 60;
@@ -89,7 +90,8 @@ export function useAuthModal(open: boolean, onClose: () => void) {
 
   // ─── Auth helpers ─────────────────────────────────────────────────────────
 
-  const finishAuthentication = (data: AuthResponse) => {
+  const finishAuthentication = async (data: AuthResponse) => {
+
     if (!data.accessToken || !data.sessionId || !data.userId || !data.role) {
       toast.error(
         "Authentication completed without valid session details. Please try signing in again."
@@ -100,11 +102,12 @@ export function useAuthModal(open: boolean, onClose: () => void) {
     setAccessToken(data.accessToken);
     const signup = signupCredentials.current;
     const role = data.role;
+
     dispatch(
       setUserData({
-        id: data.userId,
-        _id: data.userId,
+        userId: data.userId,
         sessionId: data.sessionId,
+        accessToken: data.accessToken,
         name: data.name ?? signup?.name,
         email: data.email ?? signup?.email,
         role,
@@ -127,10 +130,10 @@ export function useAuthModal(open: boolean, onClose: () => void) {
     toast.info(message);
   };
 
-  const applyRegisterResponse = (status: number, data: AuthResponse) => {
+  const applyRegisterResponse = async (status: number, data: AuthResponse) => {
 
     if (status === 201 && data.nextStep === "AUTHENTICATED") {
-      finishAuthentication(data);
+      await finishAuthentication(data);
       return;
     }
     if (
@@ -181,7 +184,7 @@ export function useAuthModal(open: boolean, onClose: () => void) {
         password,
       });
       if (response.data.nextStep === "AUTHENTICATED") {
-        finishAuthentication(response.data);
+        await finishAuthentication(response.data);
       } else if (response.data.nextStep === "EMAIL_VERIFICATION") {
         showOtpStep("EMAIL_VERIFICATION", response.data.message || "Please verify your email to finish signing in.");
       } else if (response.data.nextStep === "STEP_UP_MFA_VERIFICATION") {
@@ -283,7 +286,7 @@ export function useAuthModal(open: boolean, onClose: () => void) {
         "/api/auth/register",
         credentials
       );
-      applyRegisterResponse(response.status, response.data);
+      await applyRegisterResponse(response.status, response.data);
     } catch (error: unknown) {
       const data = errorData(error);
       const status = (error as AxiosError).response?.status;
@@ -317,7 +320,7 @@ export function useAuthModal(open: boolean, onClose: () => void) {
       "/api/auth/register",
       credentials
     );
-    applyRegisterResponse(response.status, response.data);
+    await applyRegisterResponse(response.status, response.data);
   };
 
   const applyVerificationResponse = async (data: AuthResponse) => {
@@ -342,7 +345,7 @@ export function useAuthModal(open: boolean, onClose: () => void) {
         return;
       case "AUTHENTICATED":
         if (otpMode === "RISK_OTP_VERIFICATION") break;
-        finishAuthentication(data);
+        await finishAuthentication(data);
         return;
       case "ACCOUNT_RECOVERY":
         if (otpMode !== "ACCOUNT_RECOVERY") break;

@@ -1,14 +1,20 @@
 "use client";
 
+import { useCallback, useState } from "react";
+import AuthModal from "@/components/auth/AuthModal";
 import useGetMe from "@/hooks/useGetMe";
 
 /**
- * InitUser — renders nothing but fetches the current user profile
- * on mount (when session is authenticated) and populates Redux store.
+ * Restores the current user profile on mount and prompts for sign-in when no
+ * refresh token is available.
  */
 export default function InitUser() {
-  useGetMe();
+  const [signInOpen, setSignInOpen] = useState(false);
+  const openSignIn = useCallback(() => setSignInOpen(true), []);
+  useGetMe(openSignIn);
 
-  return null;
+  return (
+    <AuthModal open={signInOpen} onClose={() => setSignInOpen(false)} />
+  );
 }
 

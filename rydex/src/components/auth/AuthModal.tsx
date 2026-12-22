@@ -16,6 +16,7 @@ type Props = {
 };
 
 export default function AuthModal({ open, onClose }: Props) {
+
   const auth = useAuthModal(open, onClose);
 
   useEffect(() => {
