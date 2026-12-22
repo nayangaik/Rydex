@@ -18,8 +18,8 @@ function internal(req, res, next) {
   req.actor = { userId, role }
   next()
 }
-const customerOnly = (req, res, next) => ['user', 'admin'].includes(req.actor.role) ? next() : res.status(403).json({ message: 'Customer access required' })
-const vendorOnly = (req, res, next) => ['vendor', 'partner', 'admin'].includes(req.actor.role) ? next() : res.status(403).json({ message: 'Vendor access required' })
+const customerOnly = (req, res, next) => ['RIDER', 'ADMIN'].includes(req.actor.role) ? next() : res.status(403).json({ message: 'Customer access required' })
+const vendorOnly = (req, res, next) => ['VENDOR', 'ADMIN'].includes(req.actor.role) ? next() : res.status(403).json({ message: 'Vendor access required' })
 const health = (_req, res) => res.json({ status: 'ok', service: 'booking-service', ts: new Date().toISOString() })
 app.get('/health', health)
 app.get('/api/health', health)
@@ -81,7 +81,7 @@ async function getBooking(id) {
   return prisma.booking.findUnique({ where: { id }, include: bookingInclude })
 }
 function actorCanRead(booking, actor) {
-  return actor.role === 'admin' || booking.userId === actor.userId || booking.vendorId === actor.userId
+  return actor.role === 'ADMIN' || booking.userId === actor.userId || booking.vendorId === actor.userId
 }
 async function updateStatus(booking, status, extra = {}) {
   if (!canTransition(booking.status, status)) throw Object.assign(new Error(`Cannot transition booking from ${booking.status} to ${status}`), { statusCode: 409 })
@@ -181,7 +181,7 @@ app.get('/api/partner/bookings/counts', vendorOnly, async (req, res, next) => {
 })
 app.get('/api/admin/earnings', async (req, res, next) => {
   try {
-    if (req.actor.role !== 'admin') return fail(res, 403, 'Admin access required')
+    if (req.actor.role !== 'ADMIN') return fail(res, 403, 'Admin access required')
     const days = Math.max(1, Math.min(Number.parseInt(req.query.days, 10) || 7, 90))
     const since = new Date(); since.setDate(since.getDate() - days + 1); since.setHours(0, 0, 0, 0)
     const completed = await prisma.booking.findMany({ where: { status: 'completed', completedAt: { gte: since } }, select: { fare: true, completedAt: true } })
@@ -206,7 +206,7 @@ app.post('/api/booking/:id/accept', vendorOnly, async (req, res, next) => {
   try {
     const booking = await getBooking(req.params.id)
     if (!booking) return fail(res, 404, 'Booking not found')
-    if (booking.vendorId !== req.actor.userId && req.actor.role !== 'admin') return fail(res, 403, 'You cannot accept this booking')
+    if (booking.vendorId !== req.actor.userId && req.actor.role !== 'ADMIN') return fail(res, 403, 'You cannot accept this booking')
     if (!['requested', 'pending'].includes(booking.status)) return fail(res, 409, 'Booking is no longer awaiting a response')
     const updated = await updateStatus(booking, 'awaiting_payment', { paymentDeadline: new Date(Date.now() + 10 * 60 * 1000) })
     res.json({ success: true, booking: serialize(updated) })
@@ -216,7 +216,7 @@ app.post('/api/booking/:id/reject', vendorOnly, async (req, res, next) => {
   try {
     const booking = await getBooking(req.params.id)
     if (!booking) return fail(res, 404, 'Booking not found')
-    if (booking.vendorId !== req.actor.userId && req.actor.role !== 'admin') return fail(res, 403, 'You cannot reject this booking')
+    if (booking.vendorId !== req.actor.userId && req.actor.role !== 'ADMIN') return fail(res, 403, 'You cannot reject this booking')
     if (!['requested', 'pending'].includes(booking.status)) return fail(res, 409, 'Booking is no longer awaiting a response')
     const updated = await updateStatus(booking, 'rejected')
     res.json({ success: true, booking: serialize(updated) })
@@ -226,7 +226,7 @@ app.post('/api/booking/:id/cancel', async (req, res, next) => {
   try {
     const booking = await getBooking(req.params.id)
     if (!booking) return fail(res, 404, 'Booking not found')
-    if (booking.userId !== req.actor.userId && req.actor.role !== 'admin') return fail(res, 403, 'You cannot cancel this booking')
+    if (booking.userId !== req.actor.userId && req.actor.role !== 'ADMIN') return fail(res, 403, 'You cannot cancel this booking')
     if (!['requested', 'awaiting_payment', 'confirmed', 'pending'].includes(booking.status)) return fail(res, 409, 'This booking can no longer be cancelled')
     const updated = await updateStatus(booking, 'cancelled')
     res.json({ success: true, booking: serialize(updated) })

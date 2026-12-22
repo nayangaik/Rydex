@@ -64,9 +64,9 @@ export const upsertPartnerVehicle = async (req, res, next) => {
     })
     const user = await prisma.user.findUnique({ where: { id: req.actor.userId }, select: { vendorOnboardingStep: true } })
     if (user && user.vendorOnboardingStep < 1) {
-      await prisma.user.update({ where: { id: req.actor.userId }, data: { role: 'vendor', vendorOnboardingStep: 1 } })
+      await prisma.user.update({ where: { id: req.actor.userId }, data: { role: 'VENDOR', vendorOnboardingStep: 1 } })
     } else {
-      await prisma.user.update({ where: { id: req.actor.userId }, data: { role: 'vendor' } })
+      await prisma.user.update({ where: { id: req.actor.userId }, data: { role: 'VENDOR' } })
     }
     res.json({ vehicle })
   } catch (error) {

@@ -49,7 +49,7 @@ export async function createVehicle(req, res, next) {
     })
     await prisma.user.update({
       where: { id: req.actor.userId },
-      data: { role: 'vendor', vendorOnboardingStep: { set: 1 } },
+      data: { role: 'VENDOR', vendorOnboardingStep: { set: 1 } },
     })
     res.json({ vehicle })
   } catch (error) {

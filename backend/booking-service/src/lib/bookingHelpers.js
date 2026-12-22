@@ -59,7 +59,7 @@ export async function getBooking(id) {
 }
 
 export function actorCanRead(booking, actor) {
-  return actor.role === 'admin' || booking.userId === actor.userId || booking.vendorId === actor.userId
+  return actor.role === 'ADMIN' || booking.userId === actor.userId || booking.vendorId === actor.userId
 }
 
 export async function updateStatus(booking, status, extra = {}) {

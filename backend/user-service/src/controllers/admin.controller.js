@@ -4,14 +4,14 @@ import { DAY_LABELS } from './helpers.js'
 export const getAdminDashboard = async (req, res, next) => {
   try {
     const [totalVendors, approved, pending, rejected] = await Promise.all([
-      prisma.user.count({ where: { role: { in: ['vendor', 'partner'] } } }),
-      prisma.user.count({ where: { role: { in: ['vendor', 'partner'] }, vendorStatus: 'approved' } }),
-      prisma.user.count({ where: { role: { in: ['vendor', 'partner'] }, vendorStatus: 'pending' } }),
-      prisma.user.count({ where: { role: { in: ['vendor', 'partner'] }, vendorStatus: 'rejected' } }),
+      prisma.user.count({ where: { role: 'VENDOR' } }),
+      prisma.user.count({ where: { role: 'VENDOR', vendorStatus: 'approved' } }),
+      prisma.user.count({ where: { role: 'VENDOR', vendorStatus: 'pending' } }),
+      prisma.user.count({ where: { role: 'VENDOR', vendorStatus: 'rejected' } }),
     ])
     const [pendingVendorsData, approvedVendors] = await Promise.all([
-      prisma.user.findMany({ where: { role: { in: ['vendor', 'partner'] }, vendorStatus: 'pending' }, select: { id: true, name: true, email: true, vendorStatus: true } }),
-      prisma.user.findMany({ where: { role: { in: ['vendor', 'partner'] }, vendorStatus: 'approved' }, select: { id: true } }),
+      prisma.user.findMany({ where: { role: 'VENDOR', vendorStatus: 'pending' }, select: { id: true, name: true, email: true, vendorStatus: true } }),
+      prisma.user.findMany({ where: { role: 'VENDOR', vendorStatus: 'approved' }, select: { id: true } }),
     ])
     const pendingVehiclesData = await prisma.vehicle.findMany({
       where: { status: 'pending', ownerId: { in: approvedVendors.map((v) => v.id) } },
@@ -78,7 +78,7 @@ export const approveAdminVendor = async (req, res, next) => {
     const videoKycStatus = vendor.videoKycStatus === 'approved' || vendor.videoKycStatus === 'not_required' ? vendor.videoKycStatus : 'pending'
     await prisma.user.update({
       where: { id: req.params.id },
-      data: { vendorStatus: 'approved', role: 'partner', vendorApprovedAt: new Date(), vendorRejectionReason: '', videoKycStatus },
+      data: { vendorStatus: 'approved', role: 'VENDOR', vendorApprovedAt: new Date(), vendorRejectionReason: '', videoKycStatus },
     })
     res.json({ message: 'Vendor approved' })
   } catch (error) { next(error) }
@@ -125,7 +125,7 @@ export const rejectAdminVehicle = async (req, res, next) => {
 export const getPendingVideoKyc = async (req, res, next) => {
   try {
     const vendors = await prisma.user.findMany({
-      where: { role: { in: ['vendor', 'partner'] }, videoKycStatus: 'pending' },
+      where: { role: 'VENDOR', videoKycStatus: 'pending' },
       select: { id: true, name: true, email: true, videoKycStatus: true, videoKycRoomId: true },
     })
     res.json(vendors.map((v) => ({ _id: v.id, name: v.name, email: v.email, videoKycStatus: v.videoKycStatus, videoKycRoomId: v.videoKycRoomId })))

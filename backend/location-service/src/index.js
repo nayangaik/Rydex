@@ -62,7 +62,7 @@ app.get('/api/health', (_req, res) => {
 })
 
 // GET /api/vehicles/nearby
-app.get('/api/vehicles/nearby', internal(['user', 'admin']), async (req, res, next) => {
+app.get('/api/vehicles/nearby', internal(['RIDER', 'ADMIN']), async (req, res, next) => {
   try {
     const lat = parseFloat(req.query.lat)
     const lng = parseFloat(req.query.lng)
@@ -76,7 +76,7 @@ app.get('/api/vehicles/nearby', internal(['user', 'admin']), async (req, res, ne
 
     const whereClause = {
       isOnline: true,
-      role: { in: ['vendor', 'partner'] },
+      role: 'VENDOR',
       vendorStatus: 'approved',
       isVendorBlocked: false,
     }
@@ -142,7 +142,7 @@ app.get('/api/vehicles/nearby', internal(['user', 'admin']), async (req, res, ne
 })
 
 // PATCH /api/driver/location
-app.patch('/api/driver/location', internal(['vendor', 'partner']), async (req, res, next) => {
+app.patch('/api/driver/location', internal(['VENDOR']), async (req, res, next) => {
   try {
     const { latitude, longitude } = req.body
 
@@ -216,7 +216,7 @@ app.get('/api/driver/:id/location', internal([]), async (req, res, next) => {
 })
 
 // POST /api/driver/online
-app.post('/api/driver/online', internal(['vendor', 'partner']), async (req, res, next) => {
+app.post('/api/driver/online', internal(['VENDOR']), async (req, res, next) => {
   try {
     const { vehicleType } = req.body
     const validTypes = ['bike', 'car', 'auto', 'loading', 'truck']
@@ -240,7 +240,7 @@ app.post('/api/driver/online', internal(['vendor', 'partner']), async (req, res,
 })
 
 // POST /api/driver/offline
-app.post('/api/driver/offline', internal(['vendor', 'partner']), async (req, res, next) => {
+app.post('/api/driver/offline', internal(['VENDOR']), async (req, res, next) => {
   try {
     await prisma.user.update({
       where: { id: req.userId },

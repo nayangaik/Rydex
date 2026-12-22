@@ -5,6 +5,7 @@ import prisma from '../../shared/database/index.js'
 
 const app = express()
 const PORT = process.env.PORT || 5007
+const VALID_ROLES = new Set(['RIDER', 'VENDOR', 'ADMIN'])
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
@@ -16,13 +17,13 @@ function internal(req, res, next) {
   }
   const userId = req.get('x-user-id')
   const role = req.get('x-user-role')
-  if (!userId || !role) return res.status(401).json({ error: 'User identity required' })
+  if (!userId || !role || !VALID_ROLES.has(role)) return res.status(401).json({ error: 'Valid user identity required' })
   req.actor = { userId, role }
   next()
 }
 
 const adminOnly = (req, res, next) =>
-  req.actor?.role === 'admin' ? next() : res.status(403).json({ error: 'Admin access required' })
+  req.actor?.role === 'ADMIN' ? next() : res.status(403).json({ error: 'Admin access required' })
 
 app.use(cors())
 app.use('/api', express.json({ limit: '1mb' }))
@@ -50,15 +51,15 @@ app.get('/api/admin/dashboard', adminOnly, async (req, res, next) => {
       pendingVehiclesRaw,
       recentBookings,
     ] = await Promise.all([
-      prisma.user.count({ where: { role: { in: ['vendor', 'partner'] } } }),
-      prisma.user.count({ where: { role: { in: ['vendor', 'partner'] }, vendorStatus: 'approved' } }),
-      prisma.user.count({ where: { role: { in: ['vendor', 'partner'] }, vendorStatus: 'pending' } }),
-      prisma.user.count({ where: { role: { in: ['vendor', 'partner'] }, vendorStatus: 'rejected' } }),
-      prisma.user.count({ where: { role: 'user' } }),
+      prisma.user.count({ where: { role: 'VENDOR' } }),
+      prisma.user.count({ where: { role: 'VENDOR', vendorStatus: 'approved' } }),
+      prisma.user.count({ where: { role: 'VENDOR', vendorStatus: 'pending' } }),
+      prisma.user.count({ where: { role: 'VENDOR', vendorStatus: 'rejected' } }),
+      prisma.user.count({ where: { role: 'RIDER' } }),
       prisma.booking.count(),
       prisma.booking.aggregate({ _sum: { fare: true }, where: { status: 'completed' } }),
       prisma.user.findMany({
-        where: { role: { in: ['vendor', 'partner'] }, vendorStatus: 'pending' },
+        where: { role: 'VENDOR', vendorStatus: 'pending' },
         select: { id: true, name: true, email: true, vendorStatus: true },
         take: 10,
         orderBy: { createdAt: 'desc' },
@@ -190,6 +191,7 @@ app.get('/api/admin/users', adminOnly, async (req, res, next) => {
     const skip = (page - 1) * limit
 
     const where = {}
+    if (role && !VALID_ROLES.has(role)) return res.status(400).json({ error: 'Invalid role filter' })
     if (role) where.role = role
     if (status === 'blocked') where.isVendorBlocked = true
     if (status === 'active') where.isVendorBlocked = false
@@ -249,7 +251,7 @@ app.patch('/api/admin/users/:userId', adminOnly, async (req, res, next) => {
     const data = {}
 
     if (role !== undefined) {
-      if (!['user', 'vendor', 'admin', 'partner'].includes(role)) {
+      if (!VALID_ROLES.has(role)) {
         return res.status(400).json({ error: 'Invalid role' })
       }
       data.role = role
@@ -310,7 +312,7 @@ app.get('/api/admin/users/:userId/audit', adminOnly, async (req, res, next) => {
     const combined = [
       ...asUser.map((b) => ({
         id: b.id,
-        role: 'user',
+        role: 'RIDER',
         fare: b.fare,
         status: b.status,
         createdAt: b.createdAt,
@@ -320,7 +322,7 @@ app.get('/api/admin/users/:userId/audit', adminOnly, async (req, res, next) => {
       })),
       ...asVendor.map((b) => ({
         id: b.id,
-        role: 'vendor',
+        role: 'VENDOR',
         fare: b.fare,
         status: b.status,
         createdAt: b.createdAt,
@@ -347,7 +349,7 @@ app.get('/api/admin/vendors', adminOnly, async (req, res, next) => {
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 20))
     const skip = (page - 1) * limit
 
-    const where = { role: { in: ['vendor', 'partner'] } }
+    const where = { role: 'VENDOR' }
     if (status && ['pending', 'approved', 'rejected'].includes(status)) {
       where.vendorStatus = status
     }
@@ -416,7 +418,7 @@ app.post('/api/admin/vendors/:id/approve', adminOnly, async (req, res, next) => 
       where: { id: req.params.id },
       data: {
         vendorStatus: 'approved',
-        role: 'partner',
+        role: 'VENDOR',
         vendorApprovedAt: new Date(),
         vendorRejectionReason: '',
         ...kycData,
@@ -493,7 +495,7 @@ app.get('/api/admin/vendors/video-kyc/pending', adminOnly, async (req, res, next
   try {
     const vendors = await prisma.user.findMany({
       where: {
-        role: { in: ['vendor', 'partner'] },
+        role: 'VENDOR',
         videoKycStatus: { in: ['pending', 'in_progress'] },
       },
       select: { id: true, name: true, email: true, videoKycStatus: true, videoKycRoomId: true },

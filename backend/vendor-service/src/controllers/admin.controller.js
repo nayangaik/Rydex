@@ -56,7 +56,7 @@ export async function approveVendor(req, res, next) {
         where: { id: req.params.id },
         data: {
           vendorStatus: 'approved',
-          role: 'partner',
+          role: 'VENDOR',
           vendorApprovedAt: new Date(),
           vendorRejectionReason: '',
           vendorOnboardingStep: Math.max(user.vendorOnboardingStep, 4),
@@ -108,7 +108,7 @@ export async function rejectVendor(req, res, next) {
 export async function getVideoKycPending(_req, res, next) {
   try {
     const users = await prisma.user.findMany({
-      where: { role: { in: ['vendor', 'partner'] }, videoKycStatus: { in: ['pending', 'in_progress'] } },
+      where: { role: 'VENDOR', videoKycStatus: { in: ['pending', 'in_progress'] } },
       select: { id: true, name: true, email: true, videoKycStatus: true, videoKycRoomId: true },
     })
     res.json(
