@@ -131,7 +131,10 @@ export async function resendOtp(req, res) {
     const isAccountActivation =
       purpose === 'EMAIL_VERIF' &&
       originatingFlow === 'ACCOUNT_ACTIVATION' &&
-      originatingFlowIntent === 'CREDENTIALS_SIGNUP'
+      ['CREDENTIALS_SIGNUP', 'CREDENTIALS_SIGNIN'].includes(originatingFlowIntent)
+
+    const isSignInActivation =
+      isAccountActivation && originatingFlowIntent === 'CREDENTIALS_SIGNIN'
 
     const isAccountRecovery =
       purpose === 'ACCOUNT_RECOVERY' &&
@@ -187,7 +190,7 @@ export async function resendOtp(req, res) {
     // --------------------------------------------------------
 
     if (isNewSignupEmailVerification || isAccountActivation) {
-      if (user.accountStatus !== 'PENDING' || user.isVerified === true) {
+      if (user.accountStatus !== 'PENDING' || (user.isVerified === true && !isSignInActivation)) {
         return res.status(403).json({
           success: false,
           message: 'Account is not eligible for OTP resend.',
@@ -209,7 +212,7 @@ export async function resendOtp(req, res) {
     }
 
     if (isStepUpMfa && originatingFlow === 'EXISTING_SIGNIN') {
-      if (user.accountStatus !== 'ACTIVE' || !user.isVerified) {
+      if (!['ACTIVE', 'PENDING'].includes(user.accountStatus) || !user.isVerified) {
         return res.status(403).json({
           success: false,
           message: 'This account is not eligible for sign-in verification.',

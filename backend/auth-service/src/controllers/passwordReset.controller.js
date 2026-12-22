@@ -1,3 +1,4 @@
+import 'dotenv/config'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import prisma from '../lib/db.js'
@@ -20,7 +21,7 @@ export async function forgotPassword(req, res) {
   try {
     const user = await prisma.identifier.findUnique({ where: { email }, select: { id: true, isVerified: true, accountStatus: true } })
     // Keep the response identical for unknown, unverified, and ineligible accounts.
-    if (user?.isVerified && user.accountStatus === 'ACTIVE') {
+    if (user?.isVerified && ['ACTIVE', 'PENDING'].includes(user.accountStatus)) {
       const now = new Date(); const otp = String(randomBytes(4).readUInt32BE(0) % 1_000_000).padStart(6, '0')
       const challenge = await prisma.$transaction(async (tx) => {
         await tx.otpChallenge.updateMany({ where: { userId: user.id, purpose: 'PASSWORD_RECOVERY', usedAt: null, revokedAt: null }, data: { revokedAt: now } })
