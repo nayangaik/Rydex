@@ -1,4 +1,10 @@
+import 'dotenv/config'
 import { createProxyMiddleware } from 'http-proxy-middleware'
+import { requireAccessToken } from './auth.js'
+
+function matchesRoute(route, pathname) {
+  return pathname === route || pathname.startsWith(`${route}/`)
+}
 
 export function setupProxy(app) {
   const timeoutMs = Number(process.env.PROXY_TIMEOUT_MS || 30_000)
@@ -7,24 +13,47 @@ export function setupProxy(app) {
   }
 
   const routes = [
-    ['/api/auth', process.env.AUTH_SERVICE_URL || 'http://localhost:5001', 'Auth service'],
-    ['/api/users', process.env.USER_SERVICE_URL || 'http://localhost:5002', 'User service'],
-    ['/api/admin/users', process.env.USER_SERVICE_URL || 'http://localhost:5002', 'User service'],
-    ['/api/admin/dashboard', process.env.USER_SERVICE_URL || 'http://localhost:5002', 'User service'],
-    ['/api/admin/earnings', process.env.USER_SERVICE_URL || 'http://localhost:5002', 'User service'],
-    ['/api/partner', process.env.VENDOR_SERVICE_URL || 'http://localhost:5003', 'Vendor service'],
-    ['/api/admin/vendors', process.env.VENDOR_SERVICE_URL || 'http://localhost:5003', 'Vendor service'],
-    ['/api/admin/vehicles', process.env.VENDOR_SERVICE_URL || 'http://localhost:5003', 'Vendor service'],
+    ['/api/auth/me', process.env.AUTH_SERVICE_URL || 'http://localhost:5001', 'Auth service', true],
+    ['/api/auth/logout', process.env.AUTH_SERVICE_URL || 'http://localhost:5001', 'Auth service', true],
+    ['/api/auth', process.env.AUTH_SERVICE_URL || 'http://localhost:5001', 'Auth service', false],
+    ['/api/users', process.env.USER_SERVICE_URL || 'http://localhost:5002', 'User service', true],
+    ['/api/admin/users', process.env.USER_SERVICE_URL || 'http://localhost:5002', 'User service', true],
+    ['/api/admin/dashboard', process.env.USER_SERVICE_URL || 'http://localhost:5002', 'User service', true],
+    ['/api/admin/earnings', process.env.USER_SERVICE_URL || 'http://localhost:5002', 'User service', true],
+    ['/api/admin/bookings', process.env.ADMIN_SERVICE_URL || 'http://localhost:5005', 'Admin service', true],
+    ['/api/partner', process.env.VENDOR_SERVICE_URL || 'http://localhost:5003', 'Vendor service', true],
+    ['/api/admin/vendors', process.env.VENDOR_SERVICE_URL || 'http://localhost:5003', 'Vendor service', true],
+    ['/api/admin/vehicles', process.env.VENDOR_SERVICE_URL || 'http://localhost:5003', 'Vendor service', true],
   ]
 
-  for (const [path, target, serviceName] of routes) {
+  app.use((req, res, next) => {
+    const protectedRoute = routes.some(([path, , , protectedRequest]) => protectedRequest &&
+      matchesRoute(path, req.path))
+    if (!protectedRoute) return next()
+    return requireAccessToken(req, res, next)
+  })
+
+  for (const [path, target, serviceName, protectedRequest] of routes) {
     app.use(createProxyMiddleware({
       target,
       changeOrigin: true,
-      pathFilter: path,
+      pathFilter: (_pathname, req) => matchesRoute(path, req.path),
       proxyTimeout: timeoutMs,
       timeout: timeoutMs,
       on: {
+        proxyReq: (proxyReq, req) => {
+          // Never trust identity or service-auth headers supplied by a browser.
+          proxyReq.removeHeader('x-user-id')
+          proxyReq.removeHeader('x-user-role')
+          proxyReq.removeHeader('x-session-id')
+          proxyReq.removeHeader('x-internal-service-token')
+          if (protectedRequest && req.actor) {
+            proxyReq.setHeader('x-user-id', req.actor.userId)
+            proxyReq.setHeader('x-user-role', req.actor.role)
+            proxyReq.setHeader('x-session-id', req.actor.sessionId)
+            proxyReq.setHeader('x-internal-service-token', process.env.INTERNAL_SERVICE_TOKEN)
+          }
+        },
         error: (_error, _req, res) => {
           console.error(`[proxy:${serviceName}] upstream request failed`)
           if (!res.headersSent) {

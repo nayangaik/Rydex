@@ -1,7 +1,9 @@
-import { createHash, createHmac, createSign, randomInt, randomBytes } from 'node:crypto'
+import 'dotenv/config'
+import { createHash, createHmac, createSign, randomInt, randomBytes, randomUUID } from 'node:crypto'
 import prisma from './db.js'
 
 export const OTP_TTL_MS = 10 * 60 * 1000
+export const ACCESS_TOKEN_TTL_MS = 10 * 60 * 1000;
 export const normalizeEmail = (value) => typeof value === 'string' ? value.trim().toLowerCase() : ''
 export const generateOtp = () => String(randomInt(0, 1_000_000)).padStart(6, '0')
 export const hashOtp = (otp) => createHmac('sha256', process.env.OTP_HASH_SECRET).update(String(otp)).digest('hex')
@@ -23,13 +25,30 @@ export function setOtpChallengeCookie(res, id) { res.cookie('otp_challenge_id', 
 export function clearOtpChallengeCookie(res) { res.clearCookie('otp_challenge_id', { httpOnly: true, sameSite: 'lax', path: '/' }) }
 export function setRiskEvalCookie(res, id) { res.cookie('risk_eval_id', id, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', maxAge: OTP_TTL_MS, path: '/' }) }
 export function clearRiskEvalCookie(res) { res.clearCookie('risk_eval_id', { httpOnly: true, sameSite: 'lax', path: '/' }) }
+export function clearRefreshTokenCookie(res) {
+  res.clearCookie('refresh_token', { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/api/auth' })
+}
+
+export function createAccessToken({ userId, sessionId, role, now = new Date(), expiresAt }) {
+
+  const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url')
+  // jti uniquely identifies this access token for future Redis-backed logout revocation.
+  const payload = Buffer.from(JSON.stringify({ sub: userId, sid: sessionId, jti: randomUUID(), role: String(role || '').toUpperCase(), iss: process.env.JWT_ISSUER, aud: process.env.JWT_AUDIENCE, iat: Math.floor(now.getTime() / 1000), exp: Math.floor(expiresAt.getTime() / 1000) })).toString('base64url')
+  const input = `${header}.${payload}`
+  const signer = createSign('RSA-SHA256')
+  signer.update(input); signer.end()
+  const privateKey = (process.env.JWT_PRIVATE_KEY || '').replace(/\\n/g, '\n')
+  if (!privateKey) throw new Error('JWT_PRIVATE_KEY is not configured.')
+  return `${input}.${signer.sign(privateKey, 'base64url')}`
+
+}
 
 // Audit writes are intentionally best effort so an audit-table issue cannot
 // prevent signup/sign-in. The auth audit schema differs between deployments.
 export async function writeAuthAudit() {}
 export async function writeSignupAudit() {}
 
-export async function createSessionForUser({ userId, deviceFingerprintHash, clientIp, res }) {
+export async function createSessionForUser({ userId, role, deviceFingerprintHash, clientIp, res }) {
   const now = new Date()
   const trusted = await prisma.trustedDevice.findUnique({ where: { userId_deviceFingerprintHash: { userId, deviceFingerprintHash } } })
   const refresh = randomBytes(32).toString('hex')
@@ -44,13 +63,12 @@ export async function createSessionForUser({ userId, deviceFingerprintHash, clie
   } })
   res.cookie('refresh_token', refresh, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/api/auth', maxAge: session.expiresAt.getTime() - now.getTime() })
 
-  const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url')
-  const payload = Buffer.from(JSON.stringify({ sub: userId, sid: session.id, iss: process.env.JWT_ISSUER, aud: process.env.JWT_AUDIENCE, iat: Math.floor(now.getTime() / 1000), exp: Math.floor(session.expiresAt.getTime() / 1000) })).toString('base64url')
-  const input = `${header}.${payload}`
-  const signer = createSign('RSA-SHA256')
-  signer.update(input); signer.end()
-  const privateKey = (process.env.JWT_PRIVATE_KEY || '').replace(/\\n/g, '\n')
-  if (!privateKey) throw new Error('JWT_PRIVATE_KEY is not configured.')
-  const accessToken = `${input}.${signer.sign(privateKey, 'base64url')}`
+  const accessToken = createAccessToken({
+    userId,
+    sessionId: session.id,
+    role,
+    now,
+    expiresAt: new Date(Math.min(session.expiresAt.getTime(), now.getTime() + ACCESS_TOKEN_TTL_MS)),
+  })
   return { accessToken, sessionId: session.id }
 }

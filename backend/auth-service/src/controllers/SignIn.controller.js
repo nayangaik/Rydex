@@ -124,7 +124,7 @@ export async function signin(req, res) {
           data: { accountStatus: 'ACTIVE', deletedAt: null, updatedAt: now },
         })
         if (restored.count === 1) {
-          const auth = await createSessionForUser({ userId: user.id, deviceFingerprintHash: context.fingerprint, clientIp: context.clientIp, res })
+          const auth = await createSessionForUser({ userId: user.id, role: user.role, deviceFingerprintHash: context.fingerprint, clientIp: context.clientIp, res })
           return res.status(200).json({ success: true, message: 'Signed in successfully.', accessToken: auth.accessToken, sessionId: auth.sessionId, userId: user.id, name: user.name, email: user.email, role: user.role, nextStep: 'AUTHENTICATED' })
         }
       }
@@ -149,7 +149,12 @@ export async function signin(req, res) {
       const googleIdentity = await prisma.oauthIdentity.findFirst({ where: { userId: user.id, provider: 'GOOGLE' }, select: { id: true } })
       if (googleIdentity) return res.status(409).json({ success: false, message: 'This account uses Google sign-in.', action: 'GOOGLE_OAUTH_SIGNIN', nextStep: 'GOOGLE_OAUTH' })
       await verifyDummyPassword(password)
-      return res.status(401).json({ success: false, message: GENERIC_CREDENTIAL_ERROR })
+          return res.status(401).json({
+                        success: false,
+                        message: 'No sign-in method is configured. Please sign up first.',
+                        action: 'SIGNUP_REQUIRED',
+                        nextStep: 'SIGNUP'
+          });
     }
 
     let passwordValid = false
@@ -159,7 +164,10 @@ export async function signin(req, res) {
       return res.status(401).json({ success: false, message: GENERIC_CREDENTIAL_ERROR })
     }
 
-    if (user.accountStatus === 'PENDING' || !user.isVerified) {
+    if (!user.isVerified) {
+      if (user.accountStatus !== 'PENDING') {
+        return res.status(403).json({ success: false, message: 'This account cannot complete email verification.' })
+      }
       const { otp } = await createChallenge({ user, email, purpose: 'EMAIL_VERIF', origin: 'ACCOUNT_ACTIVATION', context, now, res })
       try {
         await sendChallengeEmail(email, otp, 'EMAIL_VERIF')
@@ -178,7 +186,7 @@ export async function signin(req, res) {
         where: { id: trusted.id },
         data: { lastSeenAt: now, lastIp: context.clientIp, userAgent: context.userAgent, coarseLocation: context.coarseLocation },
       })
-      const auth = await createSessionForUser({ userId: user.id, deviceFingerprintHash: context.fingerprint, clientIp: context.clientIp, res })
+      const auth = await createSessionForUser({ userId: user.id, role: user.role, deviceFingerprintHash: context.fingerprint, clientIp: context.clientIp, res })
       return res.status(200).json({ success: true, message: 'Signed in successfully.', accessToken: auth.accessToken, sessionId: auth.sessionId, userId: user.id, name: user.name, email: user.email, role: user.role, nextStep: 'AUTHENTICATED' })
     }
 

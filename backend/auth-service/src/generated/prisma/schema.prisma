@@ -36,7 +36,6 @@ enum UserRole {
   RIDER
   VENDOR
   ADMIN
-  SUPPORT
 
   @@map("user_role")
 }
