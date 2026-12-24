@@ -2,11 +2,17 @@
 
 import api from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
-import { clearUserData, setUserData } from "@/redux/userSlice";
+import {
+  clearUserData,
+  setAuthInitialized,
+  setIsAuthenticated,
+  setUserData,
+} from "@/redux/userSlice";
 import { useDispatch } from "react-redux";
 import type { AppDispatch } from "@/redux/store";
 import type { AxiosError } from "axios";
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import type { AuthNextStep, AuthResponse, AuthStep, OtpMode, SignupCredentials } from "@/types/auth.types";
 import { useToast } from "@/contexts/ToastContext";
@@ -20,7 +26,11 @@ function errorData(error: unknown): AuthResponse {
   return (error as AxiosError<AuthResponse>)?.response?.data ?? {};
 }
 
-export function useAuthModal(open: boolean, onClose: () => void) {
+export function useAuthModal(
+  open: boolean,
+  onClose: () => void,
+  onLogout?: () => void
+) {
 
   const [step, setStep] = useState<AuthStep>("login");
   const [otpMode, setOtpMode] = useState<OtpMode>("EMAIL_VERIFICATION");
@@ -30,8 +40,9 @@ export function useAuthModal(open: boolean, onClose: () => void) {
   const [passwordResetToken, setPasswordResetToken] = useState<string | null>(null);
   const signupCredentials = useRef<SignupCredentials | null>(null);
   const otpRefs = useRef<Array<HTMLInputElement | null>>([]);
-  const { setAccessToken } = useAuth();
+  const { setAccessToken, clearAccessToken } = useAuth();
   const dispatch = useDispatch<AppDispatch>();
+  const router = useRouter();
   const { toast } = useToast();
 
   const [name, setName] = useState("");
@@ -100,7 +111,6 @@ export function useAuthModal(open: boolean, onClose: () => void) {
     }
 
     setAccessToken(data.accessToken);
-    const signup = signupCredentials.current;
     const role = data.role;
 
     dispatch(
@@ -108,11 +118,13 @@ export function useAuthModal(open: boolean, onClose: () => void) {
         userId: data.userId,
         sessionId: data.sessionId,
         accessToken: data.accessToken,
-        name: data.name ?? signup?.name,
-        email: data.email ?? signup?.email,
+        name: data.name,
+        email: data.email,
         role,
       })
     );
+    dispatch(setIsAuthenticated(true));
+    dispatch(setAuthInitialized(true));
     setPassword("");
     setOtp(EMPTY_OTP);
     signupCredentials.current = null;
@@ -142,7 +154,8 @@ export function useAuthModal(open: boolean, onClose: () => void) {
     ) {
       showOtpStep(
         "EMAIL_VERIFICATION",
-        data.message || "A verification code has been sent to your email."
+        data.message || "A verification code has been sent to your email.",
+        
       );
       return;
     }
@@ -261,6 +274,7 @@ export function useAuthModal(open: boolean, onClose: () => void) {
   };
 
   const handleSignUp = async () => {
+
     const cleanName = name.trim();
     const cleanEmail = email.trim();
 
@@ -486,6 +500,18 @@ export function useAuthModal(open: boolean, onClose: () => void) {
     onClose();
   };
 
+  const handleLogout = async () => {
+    try {
+      await api.post("/api/auth/logout", {}, { withCredentials: true });
+      clearAccessToken();
+      dispatch(clearUserData());
+      onLogout?.();
+      router.push("/");
+    } catch (error: unknown) {
+      toast.error(errorData(error).message || "Logout failed. Please try again.");
+    }
+  };
+
   const switchToLogin = () => setStep("login");
   const switchToSignup = () => setStep("signup");
   const togglePasswordVisibility = () => setShowPassword((v) => !v);
@@ -523,5 +549,6 @@ export function useAuthModal(open: boolean, onClose: () => void) {
     handleVerifyOtp,
     handleResendOtp,
     handleClose,
+    handleLogout,
   };
 }

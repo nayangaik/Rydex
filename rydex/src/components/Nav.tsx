@@ -4,14 +4,13 @@ import { motion } from "framer-motion";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState, useRef, useMemo } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
-import { useDispatch, useSelector } from "react-redux";
-import { signOut } from "next-auth/react";
+import { useSelector } from "react-redux";
 import axios from "axios";
 
-import { AppDispatch, RootState } from "@/redux/store";
-import { setUserData } from "@/redux/userSlice";
+import { RootState } from "@/redux/store";
+import { useAuthModal } from "@/hooks/useAuthModal";
 import type { UserRole } from "@/types/auth.types";
 
 import AuthModal from "./auth/AuthModal";
@@ -88,11 +87,14 @@ export default function Nav() {
   const [activeCount, setActiveCount] = useState(0);
 
   const pathname = usePathname();
-  const router = useRouter();
   const profileRef = useRef<HTMLDivElement>(null);
 
-  const dispatch = useDispatch<AppDispatch>();
   const { userData } = useSelector((state: RootState) => state.user);
+  const { handleLogout } = useAuthModal(
+    false,
+    () => setAuthOpen(false),
+    () => setProfileOpen(false)
+  );
 
   /* Scroll detection & Mount */
   useEffect(() => {
@@ -133,13 +135,6 @@ export default function Nav() {
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
   }, []);
-
-  const handleLogout = async () => {
-    await signOut({ redirect: false });
-    dispatch(setUserData(null));
-    setProfileOpen(false);
-    router.push("/");
-  };
 
   /* Unified navigation links based on user role and badge counts */
   const navLinks = useMemo(

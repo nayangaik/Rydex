@@ -9,6 +9,7 @@ import {
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+
 type Place = {
   id: string; name: string; city?: string; state?: string;
   country?: string; countrycode?: string; lat: number; lng: number;

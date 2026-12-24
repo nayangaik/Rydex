@@ -6,6 +6,7 @@ import "./globals.css";
 import StoreProvider from "@/redux/StoreProvider";
 import InitUser from "@/initUser";
 import Provider from "@/Provider";
+import AuthRouteGuard from "@/components/auth/AuthRouteGuard";
 import { ToastProvider } from "@/contexts/ToastContext";
 import { Toaster } from "@/components/ui/Toaster";
 
@@ -49,12 +50,12 @@ export default function RootLayout({
       >
 <ToastProvider>
         <Toaster />
-        <Provider>
-          <StoreProvider>
+        <StoreProvider>
+          <Provider>
             <InitUser />
-            {children}
-          </StoreProvider>
-        </Provider>
+            <AuthRouteGuard>{children}</AuthRouteGuard>
+          </Provider>
+        </StoreProvider>
       </ToastProvider>
       </body>
     </html>

@@ -1,7 +1,11 @@
 'use client'
 
 import { AppDispatch } from '@/redux/store'
-import { setUserData } from '@/redux/userSlice'
+import {
+  setAuthInitialized,
+  setIsAuthenticated,
+  setUserData,
+} from '@/redux/userSlice'
 import api, { refreshAccessToken, RefreshTokenMissingError } from '@/lib/api'
 import type { UserRole } from '@/types/auth.types'
 import axios from 'axios'
@@ -31,7 +35,10 @@ function useGetMe(onSignInRequired: () => void) {
         const accessToken = await refreshAccessToken()
 
         if (!accessToken) {
-          if (!cancelled) dispatch(setUserData(null))
+          if (!cancelled) {
+            dispatch(setUserData(null))
+            onSignInRequired()
+          }
           return
         }
 
@@ -46,6 +53,7 @@ function useGetMe(onSignInRequired: () => void) {
             sessionId: data.sessionId,
             accessToken,
           }))
+          dispatch(setIsAuthenticated(true))
         }
       } catch (error) {
         if (error instanceof RefreshTokenMissingError) {
@@ -60,7 +68,10 @@ function useGetMe(onSignInRequired: () => void) {
         if (axios.isAxiosError(error) && [401, 403].includes(error.response?.status ?? 0) && !cancelled) {
           setInMemoryAccessToken(null)
           dispatch(setUserData(null))
+          onSignInRequired()
         }
+      } finally {
+        if (!cancelled) dispatch(setAuthInitialized(true))
       }
     }
 

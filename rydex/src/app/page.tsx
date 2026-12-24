@@ -1,16 +1,18 @@
-import { auth } from "@/auth";
+"use client";
+
+import { useAuth } from "@/contexts/AuthContext";
 import Nav from "@/components/Nav";
 import Footer from "@/components/Footer";
 import GeoUpdater from "@/components/GeoUpdater";
 import PublicHome from "@/components/PublicHome";
 
-export default async function Home() {
-  const session = await auth();
+export default function Home() {
+  const { userData } = useAuth();
 
   return (
     <div className="w-full min-h-screen bg-white">
       <Nav />
-      <GeoUpdater userId={session?.user?.id} />
+      <GeoUpdater userId={userData?.userId} />
       <PublicHome />
       <Footer />
     </div>

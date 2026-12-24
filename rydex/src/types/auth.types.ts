@@ -73,6 +73,10 @@ export type SignupCredentials = {
 /** Value exposed by <AuthProvider> via the AuthContext React context. */
 export type AuthContextValue = {
   accessToken: string | null;
+  sessionId: string | null;
+  userData: UserData | null;
+  isAuthenticated: boolean;
+  isAuthInitialized: boolean;
   setAccessToken: (token: string | null) => void;
   clearAccessToken: () => void;
 };
