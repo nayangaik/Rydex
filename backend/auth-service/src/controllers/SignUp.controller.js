@@ -518,6 +518,8 @@ export async function register(req, res) {
 
     return res.status(201).json({
       success:  true,
+      name :     created.name,
+      email:     created.email,
       message:  'Account created. Please verify your email.',
       nextStep: 'EMAIL_VERIFICATION',
     })
