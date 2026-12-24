@@ -3,7 +3,7 @@
 import { motion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import axios from "axios";
+import api from "@/lib/api";
 import { useSelector, useDispatch } from "react-redux";
 import { RootState, AppDispatch } from "@/redux/store";
 import { setUserData } from "@/redux/userSlice";
@@ -86,7 +86,7 @@ export default function VendorDashboard({
   /* ================= 3. GENERAL LIFECYCLE ================= */
   useEffect(() => {
     // Always re-fetch fresh user data on mount so KYC status is up to date
-    axios
+    api
       .get("/api/me")
       .then((res) => {
         if (res.data) dispatch(setUserData(res.data));
@@ -97,10 +97,12 @@ export default function VendorDashboard({
   /* ================= 4. STEP 5: VIDEO KYC ================= */
   const requestKycAgain = async () => {
     try {
-      await axios.patch("/api/partner/video-kyc/request");
+      await api.patch("/api/partner/video-kyc/request", undefined, {
+        errorHandling: "local",
+      });
       window.location.reload();
-    } catch (err: any) {
-      alert(err.response?.data?.message || "Error");
+    } catch (err: unknown) {
+      alert(normalizeApiError(err).message);
     }
   };
 
@@ -147,7 +149,7 @@ export default function VendorDashboard({
 
   /* ================= 5. STEP 6 & 7: PRICING ================= */
   useEffect(() => {
-    axios
+    api
       .get("/api/partner/vehicle/pricing")
       .then((res) => setPricing(res.data.pricing))
       .catch(() => {});

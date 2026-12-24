@@ -12,7 +12,8 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import axios from "axios";
+import api from "@/lib/api";
+import { normalizeApiError } from "@/lib/apiError";
 
 /* ================= VALIDATION ================= */
 
@@ -36,8 +37,8 @@ export default function PartnerBankPage() {
   /* ================= FETCH EXISTING BANK ================= */
 
   useEffect(() => {
-    axios
-      .get("/api/partner/bank")
+    api
+      .get("/api/partner/bank", { errorHandling: "local" })
       .then((res) => {
         if (res.data?.bank) {
           const bank = res.data.bank;
@@ -49,7 +50,7 @@ export default function PartnerBankPage() {
           setCompleted(true);
         }
       })
-      .catch(() => {});
+      .catch((error: unknown) => setError(normalizeApiError(error).message));
   }, []);
 
   /* ================= VALIDATION ================= */
@@ -78,20 +79,17 @@ export default function PartnerBankPage() {
       setLoading(true);
       setError("");
 
-      await axios.post("/api/partner/bank", {
+      await api.post("/api/partner/bank", {
         name: name.trim(),
         account,
         ifsc: sanitizedIfsc,
         upi: upi.trim() || undefined,
         mobileNumber: mobileNumber.trim(),
-      });
+      }, { errorHandling: "local" });
 
       router.push("/partner");
-    } catch (err: any) {
-      setError(
-        err?.response?.data?.message ||
-          "Failed to save bank details"
-      );
+    } catch (err: unknown) {
+      setError(normalizeApiError(err).message);
     } finally {
       setLoading(false);
     }

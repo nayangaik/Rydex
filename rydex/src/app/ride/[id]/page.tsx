@@ -9,6 +9,8 @@ import {
 } from "lucide-react";
 import { getSocket } from "@/lib/socket";
 import { bindReconnectRefresh } from "@/lib/socketRecovery";
+import api from "@/lib/api";
+import { normalizeApiError } from "@/lib/apiError";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -135,14 +137,14 @@ export default function RidePage() {
     }
     try {
       setLoading(true);
-      const res  = await fetch(`/api/booking/${id}`);
-      if (!res.ok) throw new Error("Failed to fetch booking");
-      const data = await res.json();
+      const { data } = await api.get(`/api/booking/${id}`, {
+        errorHandling: "local",
+      });
       setBooking(data);
       setPickupPos([data.pickupLocation.coordinates[1], data.pickupLocation.coordinates[0]]);
       setDropPos  ([data.dropLocation.coordinates[1],   data.dropLocation.coordinates[0]]);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong");
+    } catch (e: unknown) {
+      setError(normalizeApiError(e).message);
     } finally {
       setLoading(false);
     }
@@ -209,8 +211,14 @@ export default function RidePage() {
   /* ── CANCEL ── */
   const handleCancel = async () => {
     if (!confirm("Cancel this ride?")) return;
-    await fetch(`/api/booking/${id}/cancel`, { method: "POST" });
-    fetchBooking();
+    try {
+      await api.post(`/api/booking/${id}/cancel`, undefined, {
+        errorHandling: "local",
+      });
+      fetchBooking();
+    } catch (error: unknown) {
+      setError(normalizeApiError(error).message);
+    }
   };
 
   /* ── LOADING ── */

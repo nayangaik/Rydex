@@ -37,12 +37,17 @@ function roleHome(role: UserRole | undefined) {
 export default function AuthRouteGuard({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { isAuthenticated, isAuthInitialized, userData } = useAuth();
+  const {
+    isAuthenticated,
+    isAuthInitialized,
+    isAuthRestoreFailed,
+    userData,
+  } = useAuth();
   const publicRoute = isPublicRoute(pathname);
   const hasRequiredRole = hasRouteRole(pathname, userData?.role);
 
   useEffect(() => {
-    if (publicRoute || !isAuthInitialized) return;
+    if (publicRoute || !isAuthInitialized || isAuthRestoreFailed) return;
 
     if (!isAuthenticated) {
       router.replace("/");
@@ -55,6 +60,7 @@ export default function AuthRouteGuard({ children }: { children: ReactNode }) {
   }, [
     hasRequiredRole,
     isAuthInitialized,
+    isAuthRestoreFailed,
     isAuthenticated,
     publicRoute,
     router,
@@ -62,6 +68,20 @@ export default function AuthRouteGuard({ children }: { children: ReactNode }) {
   ]);
 
   if (publicRoute) return children;
+  if (isAuthRestoreFailed) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 px-6 text-center">
+        <p role="status">We couldn’t verify your session. Please try again.</p>
+        <button
+          type="button"
+          className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-semibold text-white"
+          onClick={() => window.location.reload()}
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
   if (!isAuthInitialized) {
     return (
       <div className="flex min-h-screen items-center justify-center" role="status">

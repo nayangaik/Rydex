@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
+import api from "@/lib/api";
+import { normalizeApiError } from "@/lib/apiError";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -77,13 +79,13 @@ export default function AdminUsersPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/admin/users", { cache: "no-store" });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Could not load accounts");
+      const { data: body } = await api.get("/api/admin/users", {
+        errorHandling: "local",
+      });
       setUsers(body);
       setError("");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load accounts");
+    } catch (e: unknown) {
+      setError(normalizeApiError(e).message);
     } finally {
       setLoading(false);
     }
@@ -95,16 +97,14 @@ export default function AdminUsersPage() {
     setBusyId(userId);
     setError("");
     try {
-      const res = await fetch(`/api/admin/users/${encodeURIComponent(userId)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status }),
+      await api.patch(`/api/admin/users/${encodeURIComponent(userId)}`, {
+        status,
+      }, {
+        errorHandling: "local",
       });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Could not update account");
       await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not update account");
+    } catch (e: unknown) {
+      setError(normalizeApiError(e).message);
     } finally {
       setBusyId("");
     }
@@ -114,16 +114,14 @@ export default function AdminUsersPage() {
     setBusyId(requestId);
     setError("");
     try {
-      const res = await fetch(`/api/admin/users/requests/${encodeURIComponent(requestId)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ decision }),
+      await api.patch(`/api/admin/users/requests/${encodeURIComponent(requestId)}`, {
+        decision,
+      }, {
+        errorHandling: "local",
       });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Could not resolve account request");
       await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not resolve account request");
+    } catch (e: unknown) {
+      setError(normalizeApiError(e).message);
     } finally {
       setBusyId("");
     }

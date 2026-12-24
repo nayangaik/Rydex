@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import axios from "axios";
+import api from "@/lib/api";
 import { useParams, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -32,7 +32,7 @@ export default function AdminVehicleReviewPage() {
   useEffect(() => {
     async function load() {
       try {
-        const res = await axios.get(`/api/admin/vehicles/${id}`);
+        const res = await api.get(`/api/admin/vehicles/${id}`);
         setData(res.data.vehicle);
       } catch (err) {
         console.error(err);
@@ -48,7 +48,7 @@ export default function AdminVehicleReviewPage() {
   const approve = async () => {
     try {
       setActionLoading(true);
-      await axios.post(`/api/admin/vehicles/${id}/approve`);
+      await api.post(`/api/admin/vehicles/${id}/approve`);
       router.push("/admin/dashboard");
     } catch (err) {
       console.error(err);
@@ -63,7 +63,7 @@ export default function AdminVehicleReviewPage() {
 
     try {
       setActionLoading(true);
-      await axios.post(`/api/admin/vehicles/${id}/reject`, {
+      await api.post(`/api/admin/vehicles/${id}/reject`, {
         reason: rejectReason,
       });
       router.push("/admin/dashboard");

@@ -11,7 +11,7 @@ import {
   MapPin,
   Phone,
 } from "lucide-react";
-import axios from "axios";
+import api from "@/lib/api";
 
 interface Booking {
   _id: string;
@@ -41,7 +41,7 @@ export default function MyBookingsPage() {
   useEffect(() => {
     const fetchBookings = async () => {
       try {
-        const res = await axios.get("/api/user/bookings");
+        const res = await api.get("/api/user/bookings");
       
         setBookings(res.data.bookings || []);
       } catch (err) {

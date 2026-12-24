@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Send, CheckCheck, Clock, ChevronDown, Sparkles, X } from "lucide-react";
-import axios from "axios";
+import api from "@/lib/api";
 import { getSocket } from "@/lib/socket";
 
 interface Message {
@@ -51,9 +51,10 @@ export default function RideChat({
   }, [messages, isTyping]);
 
   useEffect(() => {
-    axios
+    api
       .post(`/api/chat/get-all`, { rideId })
-      .then(res => setMessages(res.data.messages));
+      .then(res => setMessages(res.data.messages))
+      .catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -70,11 +71,12 @@ export default function RideChat({
     const socket = getSocket();
     if (!text.trim()) return;
 
-    const res = await axios.post("/api/chat/send", {
+    const res = await api.post("/api/chat/send", {
       rideId,
       text,
       sender: currentRole,
-    });
+    }).catch(() => null);
+    if (!res) return;
 
     const message = res.data.message;
     socket.emit("chat-message", message, (result: { ok: boolean }) => { if (!result?.ok) console.error("Chat message was not delivered"); });

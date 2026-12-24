@@ -12,7 +12,8 @@ import {
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import axios from "axios";
+import api from "@/lib/api";
+import { normalizeApiError } from "@/lib/apiError";
 
 /* ================= TYPES ================= */
 
@@ -40,14 +41,14 @@ export default function PartnerDocumentsPage() {
   /* ================= FETCH EXISTING DOCS ================= */
 
   useEffect(() => {
-    axios
-      .get("/api/partner/documents")
+    api
+      .get("/api/partner/documents", { errorHandling: "local" })
       .then((res) => {
         if (res.data?.documents) {
           setCompleted(true);
         }
       })
-      .catch(() => {});
+      .catch((error: unknown) => setError(normalizeApiError(error).message));
   }, []);
 
   const canContinue =
@@ -83,16 +84,15 @@ export default function PartnerDocumentsPage() {
       formData.append("license", docs.license);
       formData.append("rc", docs.rc);
 
-      await axios.post("/api/partner/documents", formData);
+      await api.post("/api/partner/documents", formData, {
+        errorHandling: "local",
+      });
 
       // After resubmit-mode upload → go to the resubmit confirmation page
       // Normal first-time flow → continue to bank
       router.push(isResubmit ? "/partner/onboard/resubmit" : "/partner/onboard/bank");
-    } catch (err: any) {
-      setError(
-        err?.response?.data?.message ||
-          "Document upload failed"
-      );
+    } catch (err: unknown) {
+      setError(normalizeApiError(err).message);
     } finally {
       setLoading(false);
     }

@@ -1,7 +1,7 @@
 import { motion } from "framer-motion";
 import { CheckCircle2, Video, ArrowRight } from "lucide-react";
 import { useRouter } from "next/navigation";
-import axios from "axios";
+import api from "@/lib/api";
 import { TabType } from "../types";
 
 /* ── Constants ─────────────────────────────────────────────────────────── */
@@ -104,7 +104,7 @@ export default function ReviewList({ data, type }: ReviewListProps) {
 
   const startKyc = async (vendorId: string) => {
     try {
-      const res = await axios.patch(`/api/admin/vendors/video-kyc/start/${vendorId}`);
+      const res = await api.patch(`/api/admin/vendors/video-kyc/start/${vendorId}`);
       if (res.data.roomId) router.push(`/video-kyc/${res.data.roomId}`);
     } catch (err) {
       console.error("Start KYC error:", err);

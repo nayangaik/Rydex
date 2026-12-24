@@ -5,12 +5,13 @@ import { useAuth } from "@/contexts/AuthContext";
 import {
   clearUserData,
   setAuthInitialized,
+  setAuthRestoreFailed,
   setIsAuthenticated,
   setUserData,
 } from "@/redux/userSlice";
 import { useDispatch } from "react-redux";
 import type { AppDispatch } from "@/redux/store";
-import type { AxiosError } from "axios";
+import { normalizeApiError } from "@/lib/apiError";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
@@ -23,7 +24,24 @@ const EMPTY_OTP = ["", "", "", "", "", ""];
 const OTP_RESEND_COOLDOWN_SECONDS = 60;
 
 function errorData(error: unknown): AuthResponse {
-  return (error as AxiosError<AuthResponse>)?.response?.data ?? {};
+  const data = normalizeApiError(error).data;
+  return data && typeof data === "object" ? (data as AuthResponse) : {};
+}
+
+function errorStatus(error: unknown) {
+  return normalizeApiError(error).status;
+}
+
+function errorMessage(error: unknown, fallback: string) {
+  const normalized = normalizeApiError(error);
+  if (normalized.kind !== "unknown") return normalized.message;
+  if (
+    error instanceof Error &&
+    error.message === "The server did not return a reset token."
+  ) {
+    return error.message;
+  }
+  return fallback;
 }
 
 export function useAuthModal(
@@ -125,6 +143,7 @@ export function useAuthModal(
     );
     dispatch(setIsAuthenticated(true));
     dispatch(setAuthInitialized(true));
+    dispatch(setAuthRestoreFailed(false));
     setPassword("");
     setOtp(EMPTY_OTP);
     signupCredentials.current = null;
@@ -195,7 +214,7 @@ export function useAuthModal(
       const response = await api.post<AuthResponse>("/api/auth/signin", {
         email: cleanEmail,
         password,
-      });
+      }, { errorHandling: "local" });
       if (response.data.nextStep === "AUTHENTICATED") {
         await finishAuthentication(response.data);
       } else if (response.data.nextStep === "EMAIL_VERIFICATION") {
@@ -213,13 +232,13 @@ export function useAuthModal(
     } catch (error: unknown) {
       const data = errorData(error);
       if (data.nextStep === "EMAIL_VERIFICATION") {
-        showOtpStep("EMAIL_VERIFICATION", data.message || "Please verify your email to finish signing in.");
+        showOtpStep("EMAIL_VERIFICATION", errorMessage(error, "Please verify your email to finish signing in."));
       } else if (data.nextStep === "STEP_UP_MFA_VERIFICATION") {
-        showOtpStep("STEP_UP_MFA", data.message || "Verify this device to finish signing in.");
+        showOtpStep("STEP_UP_MFA", errorMessage(error, "Verify this device to finish signing in."));
       } else if (data.nextStep === "ACCOUNT_RECOVERY_MFA_VERIFICATION") {
-        showOtpStep("ACCOUNT_RECOVERY_MFA", data.message || "Verify account ownership to recover your account.");
+        showOtpStep("ACCOUNT_RECOVERY_MFA", errorMessage(error, "Verify account ownership to recover your account."));
       } else {
-        toast.error(data.message || (error instanceof Error ? error.message : "Login failed."));
+        toast.error(errorMessage(error, "Login failed."));
       }
     } finally {
       setLoading(false);
@@ -245,19 +264,19 @@ export function useAuthModal(
     if (!emailPattern.test(cleanEmail)) return toast.error("Please enter a valid email.");
     setEmail(cleanEmail); setLoading(true);
     try {
-      const { data } = await api.post<AuthResponse>("/api/auth/forgot-password", { email: cleanEmail });
+      const { data } = await api.post<AuthResponse>("/api/auth/forgot-password", { email: cleanEmail }, { errorHandling: "local" });
       setPasswordRecoveryStage("otp"); toast.success(data.message || "If the account exists, a verification code has been sent.");
-    } catch (error) { toast.error(errorData(error).message || "Could not send the verification code."); }
+    } catch (error) { toast.error(errorMessage(error, "Could not send the verification code.")); }
     finally { setLoading(false); }
   };
   const verifyPasswordRecoveryCode = async (code: string) => {
     if (!/^\d{6}$/.test(code)) return toast.error("Enter the full 6-digit code.");
     setLoading(true);
     try {
-      const { data } = await api.post<AuthResponse>("/api/auth/verify-password-reset-otp", { email: email.trim().toLowerCase(), otp: code });
+      const { data } = await api.post<AuthResponse>("/api/auth/verify-password-reset-otp", { email: email.trim().toLowerCase(), otp: code }, { errorHandling: "local" });
       if (!data.resetToken) throw new Error("The server did not return a reset token.");
       setPasswordResetToken(data.resetToken); setPasswordRecoveryStage("password"); toast.success("Email verified. Choose your new password.");
-    } catch (error) { toast.error(errorData(error).message || (error instanceof Error ? error.message : "Code verification failed.")); }
+    } catch (error) { toast.error(errorMessage(error, "Code verification failed.")); }
     finally { setLoading(false); }
   };
   const resetPassword = async (newPassword: string) => {
@@ -265,11 +284,11 @@ export function useAuthModal(
     if (!passwordResetToken) return toast.error("Please verify your email again.");
     setLoading(true);
     try {
-      const { data } = await api.post<AuthResponse>("/api/auth/reset-password", { reset_token: passwordResetToken, new_password: newPassword });
+      const { data } = await api.post<AuthResponse>("/api/auth/reset-password", { reset_token: passwordResetToken, new_password: newPassword }, { errorHandling: "local" });
       setPassword(""); setPasswordResetToken(null); setPasswordRecoveryStage(null); setStep("login");
       setAccessToken(null); dispatch(clearUserData());
       toast.success(data.message || "Password changed successfully. Please sign in.");
-    } catch (error) { toast.error(errorData(error).message || "Password could not be changed."); }
+    } catch (error) { toast.error(errorMessage(error, "Password could not be changed.")); }
     finally { setLoading(false); }
   };
 
@@ -298,25 +317,27 @@ export function useAuthModal(
     try {
       const response = await api.post<AuthResponse>(
         "/api/auth/register",
-        credentials
+        credentials,
+        { errorHandling: "local" }
       );
       await applyRegisterResponse(response.status, response.data);
     } catch (error: unknown) {
       const data = errorData(error);
-      const status = (error as AxiosError).response?.status;
+      const status = errorStatus(error);
       if (status === 409 && data.action === "CREDENTIALS_SIGNIN") {
         setEmail(cleanEmail);
         setStep("login");
         toast.error(
-          data.message || "This account already exists. Please sign in."
+          errorMessage(error, "This account already exists. Please sign in.")
         );
       } else if (status === 409 && data.action === "GOOGLE_SIGNIN") {
         toast.error(
-          data.message ||
+          errorMessage(error,
           "This account uses Google. Click Continue with Google to sign in."
+          )
         );
       } else {
-        toast.error(data.message || "Registration failed. Please try again.");
+        toast.error(errorMessage(error, "Registration failed. Please try again."));
       }
     } finally {
       setLoading(false);
@@ -332,7 +353,8 @@ export function useAuthModal(
     }
     const response = await api.post<AuthResponse>(
       "/api/auth/register",
-      credentials
+      credentials,
+      { errorHandling: "local" }
     );
     await applyRegisterResponse(response.status, response.data);
   };
@@ -397,31 +419,30 @@ export function useAuthModal(
   };
 
   const handleVerifyOtpError = (error: unknown) => {
-    const status = (error as AxiosError).response?.status;
+    const status = errorStatus(error);
     const data = errorData(error);
+    const message = errorMessage(error, "Code verification failed.");
 
     if (data.action === "RESTART_SIGNUP") {
       restartSignupFlow(
-        data.message || "Please sign up again to request a new OTP."
+        errorMessage(error, "Please sign up again to request a new OTP.")
       );
       return;
     }
 
     if (data.action === "RESTART_SIGNIN") {
-      restartSigninFlow(data.message || "Please sign in again to request a new OTP.");
+      restartSigninFlow(errorMessage(error, "Please sign in again to request a new OTP."));
       return;
     }
 
     if (status === 400 && typeof data.attemptsRemaining === "number") {
       toast.error(
-        `${data.message || "Invalid code."} ${data.attemptsRemaining} attempt(s) remaining.`
+        `${message} ${data.attemptsRemaining} attempt(s) remaining.`
       );
     } else if (status === 429) {
-      toast.error(
-        data.message || "Too many attempts. Please wait before trying again."
-      );
+      toast.error(message);
     } else {
-      toast.error(data.message || "Code verification failed.");
+      toast.error(message);
     }
   };
 
@@ -436,7 +457,7 @@ export function useAuthModal(
       const response = await api.post<AuthResponse>(
         "/api/auth/verify-otp",
         { otp: code },
-        { withCredentials: true }
+        { withCredentials: true, errorHandling: "local" }
       );
       await applyVerificationResponse(response.data);
     } catch (error: unknown) {
@@ -472,7 +493,7 @@ export function useAuthModal(
     setLoading(true);
 
     try {
-      const response = await api.post<AuthResponse>("/api/auth/resend-otp", {});
+      const response = await api.post<AuthResponse>("/api/auth/resend-otp", {}, { errorHandling: "local" });
       applyResendResponse(response.data);
     } catch (error: unknown) {
       const data = errorData(error);
@@ -481,15 +502,16 @@ export function useAuthModal(
         data.action === "RESTART_SIGNUP"
       ) {
         restartSignupFlow(
-          data.message ||
+          errorMessage(error,
           "Start sign-up again to receive a new verification challenge."
+          )
         );
         return;
       }
       if (typeof data.retryAfterSecs === "number") {
         setResendSeconds(Math.max(0, data.retryAfterSecs));
       }
-      toast.error(data.message || "Failed to resend the code.");
+      toast.error(errorMessage(error, "Failed to resend the code."));
     } finally {
       setLoading(false);
     }
@@ -502,13 +524,13 @@ export function useAuthModal(
 
   const handleLogout = async () => {
     try {
-      await api.post("/api/auth/logout", {}, { withCredentials: true });
+      await api.post("/api/auth/logout", {}, { withCredentials: true, errorHandling: "local" });
       clearAccessToken();
       dispatch(clearUserData());
       onLogout?.();
       router.push("/");
     } catch (error: unknown) {
-      toast.error(errorData(error).message || "Logout failed. Please try again.");
+      toast.error(errorMessage(error, "Logout failed. Please try again."));
     }
   };
 

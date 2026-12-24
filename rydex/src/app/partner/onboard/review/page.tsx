@@ -4,7 +4,7 @@ import { motion } from "framer-motion";
 import { ArrowLeft, Car, FileText, Landmark, Clock, Check } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import axios from "axios";
+import api from "@/lib/api";
 
 export default function PartnerReviewPage() {
   const router = useRouter();
@@ -12,7 +12,7 @@ export default function PartnerReviewPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    axios
+    api
       .get("/api/partner/review")
       .then((res) => {
         setReviewData(res.data.vendor);

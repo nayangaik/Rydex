@@ -7,7 +7,7 @@ import { useEffect, useState, useRef, useMemo } from "react";
 import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
 import { useSelector } from "react-redux";
-import axios from "axios";
+import api from "@/lib/api";
 
 import { RootState } from "@/redux/store";
 import { useAuthModal } from "@/hooks/useAuthModal";
@@ -110,10 +110,15 @@ export default function Nav() {
 
     const fetchCounts = async () => {
       try {
-        const res = await axios.get("/api/partner/bookings/counts");
+        const res = await api.get("/api/partner/bookings/counts", {
+          errorHandling: "silent",
+        });
         setPendingCount(res.data.pending || 0);
         setActiveCount(res.data.active || 0);
-      } catch {}
+      } catch {
+        setPendingCount(0);
+        setActiveCount(0);
+      }
     };
 
     fetchCounts();

@@ -4,7 +4,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { ArrowLeft, CheckCircle2, Car, FileText, Landmark, Send, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import axios from "axios";
+import api from "@/lib/api";
+import { normalizeApiError } from "@/lib/apiError";
 
 export default function ResubmitPage() {
   const router = useRouter();
@@ -16,10 +17,10 @@ export default function ResubmitPage() {
 
   /* ── Load current data for preview ── */
   useEffect(() => {
-    axios
-      .get("/api/partner/review")
+    api
+      .get("/api/partner/review", { errorHandling: "local" })
       .then((res) => setReviewData(res.data.vendor))
-      .catch(() => {})
+      .catch((error: unknown) => setError(normalizeApiError(error).message))
       .finally(() => setLoading(false));
   }, []);
 
@@ -28,12 +29,14 @@ export default function ResubmitPage() {
     setSubmitting(true);
     setError(null);
     try {
-      await axios.post("/api/partner/resubmit");
+      await api.post("/api/partner/resubmit", undefined, {
+        errorHandling: "local",
+      });
       setSubmitted(true);
       // After a short celebration delay, go back to dashboard
       setTimeout(() => router.push("/partner"), 2200);
-    } catch (err: any) {
-      setError(err?.response?.data?.message || "Submission failed. Please try again.");
+    } catch (err: unknown) {
+      setError(normalizeApiError(err).message);
     } finally {
       setSubmitting(false);
     }

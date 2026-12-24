@@ -11,6 +11,8 @@ import { useState, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import { getSocket } from "@/lib/socket";
 import { bindReconnectRefresh } from "@/lib/socketRecovery";
+import api from "@/lib/api";
+import { normalizeApiError } from "@/lib/apiError";
 
 const VEHICLE_ICONS: Record<string, any> = {
   bike: Bike, auto: Car, car: Car, loading: Truck, truck: Truck,
@@ -64,20 +66,16 @@ export default function CheckoutPage() {
     }
     try {
       setLoading(true);
-      const res  = await fetch("/api/booking/create", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const { data } = await api.post("/api/booking/create", {
           vehicleId, driverId,
           pickupAddress: pickup, dropAddress: drop,
           pickupLocation: { type: "Point", coordinates: [pickupLng, pickupLat] },
           dropLocation:   { type: "Point", coordinates: [dropLng,   dropLat]   },
           fare, mobileNumber,
-        }),
-      });
-      const data = await res.json();
+        }, { errorHandling: "local" });
       if (data.success) { setBookingId(data.booking._id); setStatus("requested"); }
       else alert(data.message || "Booking failed");
-    } catch { alert("Something went wrong"); }
+    } catch (error: unknown) { alert(normalizeApiError(error).message); }
     finally { setLoading(false); }
   };
 
@@ -123,17 +121,13 @@ export default function CheckoutPage() {
 
     if (paymentMethod === "cash") {
 
-      const res = await fetch(`/api/booking/${bookingId}/confirm-payment`, {
-        method:"POST",
-        headers:{ "Content-Type":"application/json" },
-        body:JSON.stringify({ method:"cash" })
-      });
-
-      const data = await res.json();
+      const { data } = await api.post(`/api/booking/${bookingId}/confirm-payment`, {
+        method:"cash",
+      }, { errorHandling: "local" });
 
       if(data.success){
         window.location.href = `/ride/${bookingId}`;
-      }
+      } else alert(data.message || "Could not confirm payment.");
 
       return;
     }
@@ -149,13 +143,9 @@ export default function CheckoutPage() {
 
     /* CREATE ORDER */
 
-    const orderRes = await fetch("/api/payment/create",{
-      method:"POST",
-      headers:{ "Content-Type":"application/json" },
-      body:JSON.stringify({ bookingId })
-    });
-
-    const orderData = await orderRes.json();
+    const { data: orderData } = await api.post("/api/payment/create", {
+      bookingId,
+    }, { errorHandling: "local" });
 
     const options = {
       key: process.env.NEXT_PUBLIC_RAZORPAY_KEY,
@@ -167,19 +157,19 @@ export default function CheckoutPage() {
 
       handler: async function (response:any) {
 
-        const verify = await fetch("/api/payment/verify",{
-          method:"POST",
-          headers:{ "Content-Type":"application/json" },
-          body:JSON.stringify({
+        try {
+          const { data: verifyData } = await api.post("/api/payment/verify", {
             bookingId,
             ...response
-          })
-        });
-
-        const verifyData = await verify.json();
+          }, { errorHandling: "local" });
 
         if(verifyData.success){
           window.location.href = `/ride/${bookingId}`;
+        } else {
+          alert(verifyData.message || "Payment verification failed.");
+        }
+        } catch (error: unknown) {
+          alert(normalizeApiError(error).message);
         }
 
       }
@@ -190,9 +180,8 @@ export default function CheckoutPage() {
 
   }
 
-  catch(err){
-    console.error(err);
-    alert("Payment failed");
+  catch(error: unknown){
+    alert(normalizeApiError(error).message);
   }
 
   finally{
@@ -207,8 +196,14 @@ export default function CheckoutPage() {
       setStatus("cancelled");
       return;
     }
-    await fetch(`/api/booking/${bookingId}/cancel`, { method: "POST" });
-    setStatus("cancelled");
+    try {
+      await api.post(`/api/booking/${bookingId}/cancel`, undefined, {
+        errorHandling: "local",
+      });
+      setStatus("cancelled");
+    } catch (error: unknown) {
+      alert(normalizeApiError(error).message);
+    }
   };
 
   /* ── SOCKET ── */
@@ -216,9 +211,14 @@ export default function CheckoutPage() {
     if (demoMode) return;
     const socket = getSocket();
     const refresh = async () => {
-      const res = await fetch("/api/booking/my-active", { cache: "no-store" });
-      const data = await res.json();
-      if (data.booking) { setBookingId(data.booking._id); setStatus(data.booking.status); }
+      try {
+        const { data } = await api.get("/api/booking/my-active", {
+          errorHandling: "silent",
+        });
+        if (data.booking) { setBookingId(data.booking._id); setStatus(data.booking.status); }
+      } catch {
+        // The socket reconnect refresh is best-effort; the request policy is silent.
+      }
     };
     const onBookingUpdated = (data: { bookingId: string; status: Status }) => {
       if (bookingId && data.bookingId !== bookingId) return;
@@ -236,9 +236,12 @@ export default function CheckoutPage() {
   useEffect(() => {
     if (demoMode) return;
     (async () => {
-      const res  = await fetch("/api/booking/my-active");
-      const data = await res.json();
-      if (data.booking) { setBookingId(data.booking._id); setStatus(data.booking.status); }
+      try {
+        const { data } = await api.get("/api/booking/my-active");
+        if (data.booking) { setBookingId(data.booking._id); setStatus(data.booking.status); }
+      } catch {
+        // The global API error handler owns this failure.
+      }
     })();
   }, [demoMode]);
 
@@ -260,8 +263,8 @@ export default function CheckoutPage() {
       return;
     }
     let cancelled = false;
-    fetch(`/api/booking/${bookingId}`, { cache: "no-store" })
-      .then((response) => response.ok ? response.json() : null)
+    api.get(`/api/booking/${bookingId}`)
+      .then(({ data }) => data)
       .then((booking) => { if (!cancelled && booking) setAcceptedRide(booking); })
       .catch(() => {});
     return () => { cancelled = true; };

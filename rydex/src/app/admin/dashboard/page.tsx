@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
-import axios from "axios";
+import api from "@/lib/api";
 import { motion } from "framer-motion";
 import { signOut, useSession } from "next-auth/react";
 import {
@@ -51,9 +51,9 @@ export default function AdminDashboard() {
     setLoading(true);
     setError("");
     const results = await Promise.allSettled([
-      axios.get("/api/admin/dashboard"),
-      axios.get("/api/admin/vendors/video-kyc/pending"),
-      axios.get("/api/admin/users"),
+      api.get("/api/admin/dashboard", { errorHandling: "local" }),
+      api.get("/api/admin/vendors/video-kyc/pending", { errorHandling: "local" }),
+      api.get("/api/admin/users", { errorHandling: "local" }),
     ]);
     const [dashboardResult, kycResult, usersResult] = results;
     if (dashboardResult.status === "fulfilled") {
@@ -62,7 +62,9 @@ export default function AdminDashboard() {
       setAuthorizationReady(dashboardResult.value.data.authorizationReady ?? []);
     } else setError("Could not load partner review queues.");
     if (kycResult.status === "fulfilled") setVideoKycReviews(kycResult.value.data ?? []);
+    else setError("Could not load the video KYC queue.");
     if (usersResult.status === "fulfilled") setUsers(usersResult.value.data ?? []);
+    else setError("Could not load users.");
     setLoading(false);
   }
 

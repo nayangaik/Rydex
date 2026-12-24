@@ -9,6 +9,7 @@ import Provider from "@/Provider";
 import AuthRouteGuard from "@/components/auth/AuthRouteGuard";
 import { ToastProvider } from "@/contexts/ToastContext";
 import { Toaster } from "@/components/ui/Toaster";
+import GlobalApiErrorHandler from "@/components/GlobalApiErrorHandler";
 
 
 const geistSans = Geist({
@@ -52,6 +53,7 @@ export default function RootLayout({
         <Toaster />
         <StoreProvider>
           <Provider>
+            <GlobalApiErrorHandler />
             <InitUser />
             <AuthRouteGuard>{children}</AuthRouteGuard>
           </Provider>

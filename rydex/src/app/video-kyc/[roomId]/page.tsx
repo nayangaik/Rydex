@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import api from "@/lib/api";
+import { normalizeApiError } from "@/lib/apiError";
 import { ZegoUIKitPrebuilt } from "@zegocloud/zego-uikit-prebuilt";
 import { useSelector } from "react-redux";
 import { RootState } from "@/redux/store";
@@ -65,11 +67,9 @@ export default function VideoKYCPage() {
     setLoading(true);
 
     try {
-      const tokenResponse = await fetch("/api/video-kyc/token", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ roomId }),
+      const { data: credentials } = await api.post("/api/video-kyc/token", {
+        roomId,
       });
-      const credentials = await tokenResponse.json();
-      if (!tokenResponse.ok) throw new Error(credentials.error || "Could not authorize this KYC room");
       const { appID, kitToken } = credentials;
 
       const zp = ZegoUIKitPrebuilt.create(kitToken);
@@ -98,20 +98,18 @@ export default function VideoKYCPage() {
     try {
       setActionLoading(true);
 
-      const res = await fetch("/api/admin/vendors/video-kyc/complete", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ roomId, action: "approve" }),
+      await api.patch("/api/admin/vendors/video-kyc/complete", {
+        roomId,
+        action: "approve",
+      }, {
+        errorHandling: "local",
       });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message);
 
       // SSE will notify the vendor side. We just redirect the admin.
       zpRef.current?.destroy();
       router.push("/admin/dashboard");
-    } catch (err: any) {
-      alert(err.message);
+    } catch (err: unknown) {
+      alert(normalizeApiError(err).message);
     } finally {
       setActionLoading(false);
     }
@@ -126,20 +124,19 @@ export default function VideoKYCPage() {
     try {
       setActionLoading(true);
 
-      const res = await fetch("/api/admin/vendors/video-kyc/complete", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ roomId, action: "reject", reason: rejectReason }),
+      await api.patch("/api/admin/vendors/video-kyc/complete", {
+        roomId,
+        action: "reject",
+        reason: rejectReason,
+      }, {
+        errorHandling: "local",
       });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message);
 
       // SSE will notify the vendor side. We just redirect the admin.
       zpRef.current?.destroy();
       router.push("/admin/dashboard");
-    } catch (err: any) {
-      alert(err.message);
+    } catch (err: unknown) {
+      alert(normalizeApiError(err).message);
     } finally {
       setActionLoading(false);
     }

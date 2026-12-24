@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import api from "@/lib/api";
+import { normalizeApiError } from "@/lib/apiError";
 import { motion } from "framer-motion";
 import {
   Bike,
@@ -60,15 +62,15 @@ export default function PartnerRideHistory() {
     else setLoadingMore(true);
     setError("");
     try {
-      const response = await fetch(`/api/partner/bookings?page=${nextPage}&limit=${PAGE_SIZE}&status=all`, { cache: "no-store" });
-      if (!response.ok) throw new Error("Could not load ride history");
-      const data = await response.json();
+      const { data } = await api.get(`/api/partner/bookings?page=${nextPage}&limit=${PAGE_SIZE}&status=all`, {
+        errorHandling: "local",
+      });
       const pastRides = (data.bookings ?? []).filter((ride: HistoryRide) => HISTORY_STATUSES.has(ride.status as RideStatus));
       setRides((current) => nextPage === 1 ? pastRides : [...current, ...pastRides]);
       setPage(nextPage);
       setTotal(Number(data.total) || 0);
-    } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Could not load ride history");
+    } catch (loadError: unknown) {
+      setError(normalizeApiError(loadError).message);
     } finally {
       setLoading(false);
       setLoadingMore(false);

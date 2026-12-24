@@ -3,6 +3,8 @@
 import { ChangeEvent, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
+import api from "@/lib/api";
+import { normalizeApiError } from "@/lib/apiError";
 import {
   ArrowLeft,
   Check,
@@ -232,14 +234,14 @@ export default function ProfilePage() {
   async function refresh() {
     setLoading(true);
     try {
-      const res = await fetch("/api/users/me", { cache: "no-store" });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Could not load your profile");
+      const { data: body } = await api.get("/api/users/me", {
+        errorHandling: "local",
+      });
       setData(body);
       setForm(body.profile ?? {});
       setError("");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load your profile");
+    } catch (e: unknown) {
+      setError(normalizeApiError(e).message);
     } finally {
       setLoading(false);
     }
@@ -248,22 +250,21 @@ export default function ProfilePage() {
   useEffect(() => { void refresh(); }, []);
 
   /* generic submit */
-  async function submit(path: string, method: string, body: object, success: string) {
+  async function submit(path: string, method: "PUT" | "POST", body: object, success: string) {
     setBusy(true);
     setMessage("");
     setError("");
     try {
-      const res = await fetch(path, {
+      const { data: result } = await api.request({
+        url: path,
         method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        data: body,
+        errorHandling: "local",
       });
-      const result = await res.json();
-      if (!res.ok) throw new Error(result.error ?? "Request failed");
       setMessage(success);
       await refresh();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Request failed");
+    } catch (e: unknown) {
+      setError(normalizeApiError(e).message);
     } finally {
       setBusy(false);
       setDialog({ type: null, open: false });
@@ -292,15 +293,15 @@ export default function ProfilePage() {
     try {
       const formData = new FormData();
       formData.append("photo", photo);
-      const response = await fetch("/api/users/me/photo", { method: "POST", body: formData });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "Photo upload failed");
+      const { data: result } = await api.post("/api/users/me/photo", formData, {
+        errorHandling: "local",
+      });
       setForm((current) => ({ ...current, photoUrl: result.photoUrl }));
       setData((current) => current ? { ...current, profile: { ...current.profile, photoUrl: result.photoUrl } } : current);
       setPhotoLoadFailed(false);
       setMessage("Profile photo updated.");
-    } catch (error) {
-      setError(error instanceof Error ? error.message : "Photo upload failed");
+    } catch (error: unknown) {
+      setError(normalizeApiError(error).message);
     } finally {
       setPhotoUploading(false);
     }

@@ -77,6 +77,7 @@ export type AuthContextValue = {
   userData: UserData | null;
   isAuthenticated: boolean;
   isAuthInitialized: boolean;
+  isAuthRestoreFailed: boolean;
   setAccessToken: (token: string | null) => void;
   clearAccessToken: () => void;
 };

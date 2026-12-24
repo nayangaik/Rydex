@@ -3,7 +3,8 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ImagePlus, IndianRupee, X, Loader2 } from "lucide-react";
-import axios from "axios";
+import api from "@/lib/api";
+import { normalizeApiError } from "@/lib/apiError";
 
 /* ================= TYPES ================= */
 
@@ -87,16 +88,14 @@ export default function PricingModal({
       // Use PATCH for rejected resubmissions, POST for new submissions
       const isResubmit = pricing?.status === "rejected";
       const res = isResubmit
-        ? await axios.patch("/api/partner/vehicle/pricing/edit", formData)
-        : await axios.post("/api/partner/vehicle/pricing", formData);
+        ? await api.patch("/api/partner/vehicle/pricing/edit", formData, { errorHandling: "local" })
+        : await api.post("/api/partner/vehicle/pricing", formData, { errorHandling: "local" });
 
       onSaved?.(res.data.pricing);
       onClose();
       window.location.reload();
-    } catch (err: any) {
-      setError(
-        err.response?.data?.message ?? "Failed to save pricing. Try again."
-      );
+    } catch (err: unknown) {
+      setError(normalizeApiError(err).message);
     } finally {
       setLoading(false);
     }

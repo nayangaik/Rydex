@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import api from "@/lib/api";
 import { motion } from "framer-motion";
 import {
   IndianRupee,
@@ -45,11 +46,10 @@ export default function PartnerBookingsPage() {
   useEffect(() => {
     const fetchBookings = async () => {
       try {
-        const res = await fetch("/api/partner/bookings");
-        const data = await res.json();
+        const { data } = await api.get("/api/partner/bookings");
         setBookings(data.bookings || []);
-      } catch (err) {
-        console.error("Failed to fetch bookings");
+      } catch {
+        setBookings([]);
       } finally {
         setLoading(false);
       }

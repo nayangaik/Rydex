@@ -3,15 +3,17 @@
 import { AppDispatch } from '@/redux/store'
 import {
   setAuthInitialized,
+  setAuthRestoreFailed,
   setIsAuthenticated,
   setUserData,
 } from '@/redux/userSlice'
-import api, { refreshAccessToken, RefreshTokenMissingError } from '@/lib/api'
+import api, { refreshAccessToken } from '@/lib/api'
 import type { UserRole } from '@/types/auth.types'
-import axios from 'axios'
 import { useEffect } from 'react'
 import { setInMemoryAccessToken } from '@/lib/accessTokenStore'
 import { useDispatch } from 'react-redux'
+import { normalizeApiError } from '@/lib/apiError'
+import { useToast } from '@/contexts/ToastContext'
 
 type CurrentUserResponse = {
   sessionId: string
@@ -25,6 +27,7 @@ type CurrentUserResponse = {
 
 function useGetMe(onSignInRequired: () => void) {
   const dispatch = useDispatch<AppDispatch>()
+  const { toast } = useToast()
 
   useEffect(() => {
     let cancelled = false
@@ -37,12 +40,15 @@ function useGetMe(onSignInRequired: () => void) {
         if (!accessToken) {
           if (!cancelled) {
             dispatch(setUserData(null))
+            dispatch(setAuthRestoreFailed(false))
             onSignInRequired()
           }
           return
         }
 
-        const { data } = await api.get<CurrentUserResponse>('/api/auth/me')
+        const { data } = await api.get<CurrentUserResponse>('/api/auth/me', {
+          errorHandling: "silent",
+        })
 
         if (!cancelled) {
           dispatch(setUserData({
@@ -54,21 +60,26 @@ function useGetMe(onSignInRequired: () => void) {
             accessToken,
           }))
           dispatch(setIsAuthenticated(true))
+          dispatch(setAuthRestoreFailed(false))
         }
-      } catch (error) {
-        if (error instanceof RefreshTokenMissingError) {
-          if (!cancelled) {
-            dispatch(setUserData(null))
-            onSignInRequired()
-          }
-          return
-        }
-
-        console.error('Failed to restore the current user session:', error)
-        if (axios.isAxiosError(error) && [401, 403].includes(error.response?.status ?? 0) && !cancelled) {
+      } catch (error: unknown) {
+        const apiError = normalizeApiError(error)
+        if (!cancelled && apiError.kind === "auth") {
           setInMemoryAccessToken(null)
           dispatch(setUserData(null))
+          dispatch(setIsAuthenticated(false))
+          dispatch(setAuthRestoreFailed(false))
           onSignInRequired()
+        } else if (!cancelled) {
+          dispatch(setAuthRestoreFailed(true))
+          if (apiError.kind === "network" || apiError.kind === "server") {
+            console.error("Session restoration request failed.", {
+              kind: apiError.kind,
+              status: apiError.status,
+              code: apiError.code,
+            })
+          }
+          toast.error(apiError.message)
         }
       } finally {
         if (!cancelled) dispatch(setAuthInitialized(true))
@@ -80,7 +91,7 @@ function useGetMe(onSignInRequired: () => void) {
     return () => {
       cancelled = true
     }
-  }, [dispatch, onSignInRequired])
+  }, [dispatch, onSignInRequired, toast])
 }
 
 export default useGetMe

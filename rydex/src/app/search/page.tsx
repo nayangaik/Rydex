@@ -10,6 +10,7 @@ import {
   Zap, Search, RefreshCw
 } from "lucide-react";
 import VehicleBookingCard from "@/components/VehicleBookingCard";
+import api from "@/lib/api";
 
 const RouteMap = dynamic(() => import("@/components/RouteMap"), { ssr: false });
 
@@ -51,19 +52,17 @@ export default function SearchPage() {
   async function fetchNearbyVehicles(lat: number, lng: number) {
     try {
       setLoading(true);
-      const res  = await fetch("/api/vehicles/nearby", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ latitude: lat, longitude: lng, vehicleType: vehicle }),
+      const { data } = await api.post("/api/vehicles/nearby", {
+        latitude: lat,
+        longitude: lng,
+        vehicleType: vehicle,
       });
-      const data = await res.json();
       if (data.success && data.vehicles?.length) {
         setVehicles(data.vehicles);
       } else {
         setVehicles(DEMO_VEHICLES.filter((item) => item.type === vehicle));
       }
-    } catch (err) {
-      console.error(err);
+    } catch {
       setVehicles(DEMO_VEHICLES.filter((item) => item.type === vehicle));
     } finally {
       setLoading(false);

@@ -13,7 +13,7 @@ import {
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { TrendingUp, TrendingDown, Zap, Calendar, BarChart2, Star } from "lucide-react";
-import axios from "axios";
+import api from "@/lib/api";
 
 type Earnings = {
   date: string;
@@ -58,11 +58,11 @@ export default function PartnerEarningsChart() {
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    axios.get("/api/partner/earnings").then((res) => {
+    api.get("/api/partner/earnings").then((res) => {
       const last7Days: Earnings[] = res.data.earnings.slice(-7);
       setData(last7Days);
       setLoaded(true);
-    });
+    }).catch(() => setLoaded(true));
   }, []);
 
   const total = data.reduce((a, d) => a + d.earnings, 0);

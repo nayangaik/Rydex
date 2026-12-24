@@ -22,7 +22,7 @@ import {
   Bike,
   Truck,
 } from "lucide-react";
-import axios from "axios";
+import api from "@/lib/api";
 import { getSocket } from "@/lib/socket";
 import { bindReconnectRefresh } from "@/lib/socketRecovery";
 import { useRouter } from "next/navigation";
@@ -123,7 +123,7 @@ export default function PartnerOrdersHub() {
   /* ────────── FETCH ────────── */
   const fetchRequests = useCallback(async () => {
     try {
-      const res = await axios.get("/api/partner/bookings/pending");
+      const res = await api.get("/api/partner/bookings/pending");
       setRequests(res.data.bookings || []);
     } catch { setRequests([]); }
     finally   { setReqLoading(false); }
@@ -131,7 +131,7 @@ export default function PartnerOrdersHub() {
 
   const fetchActive = useCallback(async () => {
     try {
-      const res = await axios.get("/api/partner/bookings/active");
+      const res = await api.get("/api/partner/bookings/active");
       setActiveRide(res.data || null);
     } catch { setActiveRide(null); }
     finally   { setActiveLoading(false); }
@@ -140,7 +140,7 @@ export default function PartnerOrdersHub() {
   const fetchHistory = useCallback(async () => {
     setHistLoading(true);
     try {
-      const res = await axios.get(`/api/partner/bookings?status=${histFilter}`);
+      const res = await api.get(`/api/partner/bookings?status=${histFilter}`);
       setHistory(res.data.bookings || []);
     } catch { setHistory([]); }
     finally   { setHistLoading(false); }
@@ -187,7 +187,9 @@ export default function PartnerOrdersHub() {
   const handleAction = async (id: string, action: "accept" | "reject") => {
     setProcessingId(id);
     try {
-      await axios.post(`/api/booking/${id}/${action}`);
+      await api.post(`/api/booking/${id}/${action}`, undefined, {
+        errorHandling: "local",
+      });
       setRequests((prev) => prev.filter((b) => b._id !== id));
       if (action === "accept") { fetchActive(); setActiveTab("active"); }
     } catch { alert("Action failed. Please try again."); }

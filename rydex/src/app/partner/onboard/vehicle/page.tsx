@@ -13,7 +13,8 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import axios from "axios";
+import api from "@/lib/api";
+import { normalizeApiError } from "@/lib/apiError";
 import { useSession } from "next-auth/react";
 
 /* ================= CONFIG ================= */
@@ -52,7 +53,7 @@ export default function PartnerVehiclePage() {
   useEffect(() => {
     async function load() {
       try {
-        const res = await axios.get("/api/partner/vehicle");
+        const res = await api.get("/api/partner/vehicle", { errorHandling: "local" });
 
         const { user, vehicle } = res.data;
 
@@ -66,8 +67,8 @@ export default function PartnerVehiclePage() {
           setVehicleNumber(vehicle.number);
           setVehicleModel(vehicle.vehicleModel ?? vehicle.model ?? "");
         }
-      } catch (err) {
-        console.error("Vehicle fetch failed");
+      } catch (err: unknown) {
+        setError(normalizeApiError(err).message);
       }
     }
 
@@ -101,17 +102,17 @@ export default function PartnerVehiclePage() {
     setLoading(true);
 
     try {
-      await axios.post("/api/partner/vehicle", {
+      await api.post("/api/partner/vehicle", {
         type: vehicleType,
         number: vehicleNumber,
         vehicleModel,
-      });
+      }, { errorHandling: "local" });
 
       await update({ role: "VENDOR" });
 
       router.push("/partner/onboard/documents");
-    } catch (err: any) {
-      setError(err?.response?.data?.message || "Something went wrong");
+    } catch (err: unknown) {
+      setError(normalizeApiError(err).message);
     } finally {
       setLoading(false);
     }

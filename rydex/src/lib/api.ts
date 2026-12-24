@@ -1,27 +1,86 @@
 import axios, {
   type AxiosError,
+  type AxiosRequestConfig,
   type InternalAxiosRequestConfig,
 } from "axios";
 import {
   getInMemoryAccessToken,
   setInMemoryAccessToken,
 } from "@/lib/accessTokenStore";
+import { normalizeApiError, type ApiError } from "@/lib/apiError";
 
 const DEVICE_ID_KEY = "rydex.deviceId";
 const AUTH_PATH = "/api/auth/";
 const AUTH_FLOW_REQUEST =
-  /\/api\/auth\/(?:register|signin|verify-otp|resend-otp|refresh|forgot-password|verify-password-reset-otp|reset-password)(?:\?|$)/;
+  /\/api\/auth\/(?:register|signin|verify-otp|resend-otp|refresh|forgot-password|verify-password-reset-otp|reset-password)\/?(?:\?|$)/;
+const PROTECTED_GATEWAY_PATHS = [
+  "/api/auth/me",
+  "/api/auth/logout",
+  "/api/users",
+  "/api/user/bookings",
+  "/api/admin/users",
+  "/api/admin/dashboard",
+  "/api/admin/earnings",
+  "/api/admin/bookings",
+  "/api/partner",
+  "/api/admin/vendors",
+  "/api/admin/vehicles",
+  "/api/booking",
+  "/api/payment",
+  "/api/chat",
+  "/api/video-kyc",
+  "/api/me",
+];
+const PUBLIC_GATEWAY_PATHS = ["/api/vehicles/nearby"];
+const GATEWAY_BASE_URL =
+  process.env.NEXT_PUBLIC_GATEWAY || "http://localhost:5000";
 
 type RetriableRequest = InternalAxiosRequestConfig & {
   _retriedAfterRefresh?: boolean;
 };
-type RefreshErrorResponse = { code?: string; message?: string };
+type RefreshErrorResponse = { code?: string };
+type ConfiguredError = Error & { config?: InternalAxiosRequestConfig };
 
 export class RefreshTokenMissingError extends Error {
-  constructor(message: string) {
+  readonly code = "REFRESH_TOKEN_MISSING";
+
+  constructor(message = "Please sign in again.") {
     super(message);
     this.name = "RefreshTokenMissingError";
   }
+}
+
+const api = axios.create({
+  baseURL: GATEWAY_BASE_URL,
+  withCredentials: true,
+});
+
+let refreshRequest: Promise<string | null> | null = null;
+const globalErrorListeners = new Set<(error: ApiError) => void>();
+
+export function subscribeToGlobalApiErrors(
+  listener: (error: ApiError) => void
+) {
+  globalErrorListeners.add(listener);
+  return () => globalErrorListeners.delete(listener);
+}
+
+function publishGlobalApiError(
+  error: unknown,
+  config?: AxiosRequestConfig
+) {
+  const normalized = normalizeApiError(error);
+  if (normalized.kind === "cancelled") return;
+  if (config?.errorHandling === "silent") return;
+  if (normalized.kind === "network" || normalized.kind === "server") {
+    console.error("API service request failed.", {
+      kind: normalized.kind,
+      status: normalized.status,
+      code: normalized.code,
+    });
+  }
+  if (config?.errorHandling === "local") return;
+  globalErrorListeners.forEach((listener) => listener(normalized));
 }
 
 function getDeviceId(): string | null {
@@ -35,19 +94,45 @@ function getDeviceId(): string | null {
   return deviceId;
 }
 
-// Keep the shared Axios singleton configured for callers that import Axios directly.
-axios.defaults.baseURL =
-  process.env.NEXT_PUBLIC_GATEWAY || "http://localhost:5000";
-axios.defaults.withCredentials = true;
-const api = axios;
+function matchesGatewayRoute(route: string, pathname: string): boolean {
+  return pathname === route || pathname.startsWith(`${route}/`);
+}
 
-let refreshRequest: Promise<string | null> | null = null;
+function isProtectedGatewayPath(pathname: string) {
+  return (
+    PROTECTED_GATEWAY_PATHS.some((path) =>
+      matchesGatewayRoute(path, pathname)
+    ) &&
+    !PUBLIC_GATEWAY_PATHS.some((path) =>
+      matchesGatewayRoute(path, pathname)
+    ) &&
+    !AUTH_FLOW_REQUEST.test(pathname)
+  );
+}
+
+function attachConfig(error: unknown, config: InternalAxiosRequestConfig) {
+  if (error instanceof Error) {
+    (error as ConfiguredError).config = config;
+  }
+}
+
+function rejectWithPolicy(
+  error: unknown,
+  config?: InternalAxiosRequestConfig
+) {
+  publishGlobalApiError(error, config);
+  return Promise.reject(error);
+}
 
 export function refreshAccessToken(): Promise<string | null> {
   if (refreshRequest) return refreshRequest;
 
   refreshRequest = api
-    .post<{ accessToken?: string }>(`${AUTH_PATH}refresh`, {})
+    .post<{ accessToken?: string }>(
+      `${AUTH_PATH}refresh`,
+      {},
+      { errorHandling: "silent" }
+    )
     .then(({ data }) => {
       if (!data.accessToken) {
         throw new Error("Refresh response did not include an access token.");
@@ -56,28 +141,22 @@ export function refreshAccessToken(): Promise<string | null> {
       return data.accessToken;
     })
     .catch((error: unknown) => {
-      setInMemoryAccessToken(null);
-
-      if (
-        axios.isAxiosError<RefreshErrorResponse>(error) &&
-        error.response?.data?.code === "REFRESH_TOKEN_MISSING"
-      ) {
-        throw new RefreshTokenMissingError(
-          error.response?.data?.message ?? "Please sign in again."
-        );
-      }
-
+      const responseCode = axios.isAxiosError<RefreshErrorResponse>(error)
+        ? error.response?.data?.code
+        : undefined;
       const status = axios.isAxiosError(error)
         ? error.response?.status
         : undefined;
-      if (status !== 401) {
-        console.error("Refresh-token request failed.", {
-          status,
-          message:
-            error instanceof Error ? error.message : "Unknown error",
-        });
+      if (
+        responseCode === "REFRESH_TOKEN_MISSING" ||
+        responseCode === "INVALID_REFRESH_TOKEN" ||
+        status === 401
+      ) {
+        setInMemoryAccessToken(null);
+        return null;
       }
-      return null;
+
+      throw error;
     })
     .finally(() => {
       refreshRequest = null;
@@ -90,17 +169,33 @@ api.interceptors.request.use(async (config) => {
   const deviceId = getDeviceId();
   if (deviceId) config.headers.set("x-device-id", deviceId);
 
+  const baseURL = config.baseURL ?? GATEWAY_BASE_URL;
+  const requestUrl = new URL(config.url ?? "", baseURL);
+  const gatewayOrigin = new URL(GATEWAY_BASE_URL).origin;
+  const isGatewayRequest = requestUrl.origin === gatewayOrigin;
+  const isProtectedRequest =
+    isGatewayRequest && isProtectedGatewayPath(requestUrl.pathname);
+
   let accessToken = getInMemoryAccessToken();
-  const isAuthRequest = (config.url || "").includes(AUTH_PATH);
-  if (!accessToken && !isAuthRequest) {
+  const isAuthFlowRequest = AUTH_FLOW_REQUEST.test(requestUrl.pathname);
+  if (!accessToken && !isAuthFlowRequest && isGatewayRequest) {
     try {
       accessToken = await refreshAccessToken();
     } catch (error) {
-      if (!(error instanceof RefreshTokenMissingError)) throw error;
+      attachConfig(error, config);
+      throw error;
     }
   }
 
-  if (accessToken) {
+  if (isProtectedRequest && !accessToken) {
+    const error = new RefreshTokenMissingError(
+      "An access token is required for this request. Please sign in again."
+    );
+    attachConfig(error, config);
+    throw error;
+  }
+
+  if (accessToken && isGatewayRequest) {
     config.headers.set("Authorization", `Bearer ${accessToken}`);
   }
   return config;
@@ -119,11 +214,22 @@ api.interceptors.response.use(
       !AUTH_FLOW_REQUEST.test(original.url || "") &&
       original.headers.get("Authorization");
 
-    if (!canRetry || !original) return Promise.reject(error);
+    if (!canRetry || !original) {
+      return rejectWithPolicy(error, original);
+    }
 
     original._retriedAfterRefresh = true;
-    const accessToken = await refreshAccessToken();
-    if (!accessToken) return Promise.reject(error);
+    let accessToken: string | null;
+    try {
+      accessToken = await refreshAccessToken();
+    } catch (refreshError) {
+      attachConfig(refreshError, original);
+      return rejectWithPolicy(refreshError, original);
+    }
+
+    if (!accessToken) {
+      return rejectWithPolicy(error, original);
+    }
 
     original.headers.set("Authorization", `Bearer ${accessToken}`);
     return api(original);

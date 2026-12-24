@@ -20,7 +20,8 @@ import {
   WifiOff,
   X,
 } from "lucide-react";
-import axios from "axios";
+import api from "@/lib/api";
+import { normalizeApiError } from "@/lib/apiError";
 import { getSocket } from "@/lib/socket";
 import { useRouter } from "next/navigation";
 
@@ -65,7 +66,9 @@ export default function PartnerRequests() {
     if (showSpinner) setRefreshing(true);
     setError("");
     try {
-      const response = await axios.get("/api/partner/bookings/pending");
+      const response = await api.get("/api/partner/bookings/pending", {
+        errorHandling: "local",
+      });
       const pending = (response.data.bookings ?? []) as RideRequest[];
       setRequests((current) => {
         const realtimeRequests = current.filter((request) => !request.demo);
@@ -76,8 +79,8 @@ export default function PartnerRequests() {
             : [{ ...DEMO_REQUEST, createdAt: new Date().toISOString() }];
         return visibleRequests.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
       });
-    } catch {
-      setError("Could not load ride requests. Check your connection and try again.");
+    } catch (requestError) {
+      setError(normalizeApiError(requestError).message);
       setRequests((current) => current.length ? current : [{ ...DEMO_REQUEST, createdAt: new Date().toISOString() }]);
     } finally {
       setLoading(false);
@@ -140,7 +143,9 @@ export default function PartnerRequests() {
         window.setTimeout(() => setNotice(""), 5000);
         return;
       }
-      await axios.post(`/api/booking/${bookingId}/${action}`);
+      await api.post(`/api/booking/${bookingId}/${action}`, undefined, {
+        errorHandling: "local",
+      });
       setRequests((current) => current.filter((ride) => ride._id !== bookingId));
       if (action === "accept") {
         router.push("/partner/active-ride");
@@ -149,7 +154,7 @@ export default function PartnerRequests() {
         window.setTimeout(() => setNotice(""), 5000);
       }
     } catch (actionError) {
-      const status = axios.isAxiosError(actionError) ? actionError.response?.status : undefined;
+      const status = normalizeApiError(actionError).status;
       setError(status === 409
         ? "This request has already been handled. The list has been refreshed."
         : "Could not update this request. Please try again.");

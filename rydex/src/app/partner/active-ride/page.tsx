@@ -9,6 +9,8 @@ import {
   AlertCircle, XCircle
 } from "lucide-react";
 import { getSocket } from "@/lib/socket";
+import api from "@/lib/api";
+import { normalizeApiError } from "@/lib/apiError";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
@@ -148,8 +150,8 @@ export default function DriverRidePage() {
       setFetchDone(true);
       return Promise.resolve();
     }
-    return fetch("/api/partner/bookings/active", { cache: "no-store" })
-      .then(r => r.ok ? r.json() : null)
+    return api.get("/api/partner/bookings/active")
+      .then(({ data }) => data)
       .then(data => {
         if (data && data._id) {
           setBooking(data);
@@ -221,15 +223,12 @@ export default function DriverRidePage() {
     setOtpSendError("");
     setSendingPickupOtp(true);
     try {
-      const response = await fetch("/api/partner/bookings/send-pickup-otp", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bookingId: booking._id }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.message || "Could not send pickup OTP");
+      await api.post("/api/partner/bookings/send-pickup-otp", {
+        bookingId: booking._id,
+      }, { errorHandling: "local" });
       return true;
-    } catch (error) {
-      setOtpSendError(error instanceof Error ? error.message : "Could not send pickup OTP");
+    } catch (error: unknown) {
+      setOtpSendError(normalizeApiError(error).message);
       return false;
     } finally {
       setSendingPickupOtp(false);
@@ -249,18 +248,16 @@ export default function DriverRidePage() {
     }
     try {
       setLoadingOtp(true);
-      const res  = await fetch("/api/partner/bookings/verify-pickup-otp", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bookingId: booking?._id, otp }),
-      });
-      const data = await res.json();
-      if (!res.ok) { setOtpError(data.message || "Invalid OTP"); return; }
+      await api.post("/api/partner/bookings/verify-pickup-otp", {
+        bookingId: booking?._id,
+        otp,
+      }, { errorHandling: "local" });
       setOtpVerified(true);
       setOtpMode(false);
       setOtp("");
       setChatOpen(false);
       setBooking(prev => prev ? { ...prev, status: "started" } : prev);
-    } catch { setOtpError("Verification failed"); }
+    } catch (error: unknown) { setOtpError(normalizeApiError(error).message); }
     finally   { setLoadingOtp(false); }
   };
 
@@ -270,15 +267,12 @@ export default function DriverRidePage() {
     setDropOtpError("");
     setSendingDropOtp(true);
     try {
-      const response = await fetch("/api/partner/bookings/send-drop-otp", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bookingId: booking._id }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.message || "Could not send drop OTP");
+      await api.post("/api/partner/bookings/send-drop-otp", {
+        bookingId: booking._id,
+      }, { errorHandling: "local" });
       return true;
-    } catch (error) {
-      setDropOtpError(error instanceof Error ? error.message : "Could not send drop OTP");
+    } catch (error: unknown) {
+      setDropOtpError(normalizeApiError(error).message);
       return false;
     } finally {
       setSendingDropOtp(false);
@@ -297,16 +291,14 @@ export default function DriverRidePage() {
     }
     try {
       setLoadingDropOtp(true);
-      const res  = await fetch("/api/partner/bookings/verify-drop-otp", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bookingId: booking?._id, otp: dropOtp }),
-      });
-      const data = await res.json();
-      if (!res.ok) { setDropOtpError(data.message || "Invalid OTP"); return; }
+      await api.post("/api/partner/bookings/verify-drop-otp", {
+        bookingId: booking?._id,
+        otp: dropOtp,
+      }, { errorHandling: "local" });
       setDropOtp("");
       setDropOtpMode(false);
       setBooking(prev => prev ? { ...prev, status: "completed" } : prev);
-    } catch { setDropOtpError("Verification failed"); }
+    } catch (error: unknown) { setDropOtpError(normalizeApiError(error).message); }
     finally   { setLoadingDropOtp(false); }
   };
 

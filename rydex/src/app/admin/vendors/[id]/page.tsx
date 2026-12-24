@@ -11,7 +11,8 @@ import {
   Landmark,
   ShieldCheck,
 } from "lucide-react";
-import axios from "axios";
+import api from "@/lib/api";
+import { normalizeApiError } from "@/lib/apiError";
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 
@@ -43,10 +44,10 @@ export default function AdminVendorReviewPage() {
   useEffect(() => {
     async function load() {
       try {
-        const res = await axios.get(`/api/admin/vendors/${id}`);
+        const res = await api.get(`/api/admin/vendors/${id}`, { errorHandling: "local" });
         setData(res.data.vendor);
-      } catch (err: any) {
-        const msg = err?.response?.data?.message || "Failed to load vendor data.";
+      } catch (err: unknown) {
+        const msg = normalizeApiError(err).message;
         setError(msg);
         console.error("Failed to load vendor:", err);
       } finally {
@@ -60,10 +61,10 @@ export default function AdminVendorReviewPage() {
     try {
       setActionLoading(true);
       setActionError("");
-      await axios.post(`/api/admin/vendors/${id}/approve`);
+      await api.post(`/api/admin/vendors/${id}/approve`, undefined, { errorHandling: "local" });
       router.push("/admin/dashboard");
     } catch (err: any) {
-      setActionError(err?.response?.data?.message || "Could not accept this partner request.");
+      setActionError(normalizeApiError(err).message);
     } finally {
       setActionLoading(false);
       setShowApprove(false);
@@ -74,12 +75,12 @@ export default function AdminVendorReviewPage() {
     if (!rejectReason.trim()) return;
     try {
       setActionLoading(true);
-      await axios.post(`/api/admin/vendors/${id}/reject`, {
+      await api.post(`/api/admin/vendors/${id}/reject`, {
         reason: rejectReason,
-      });
+      }, { errorHandling: "local" });
       router.push("/admin/dashboard");
     } catch (err) {
-      console.error("Reject vendor error:", err);
+      setActionError(normalizeApiError(err).message);
     } finally {
       setActionLoading(false);
       setShowReject(false);
@@ -90,10 +91,10 @@ export default function AdminVendorReviewPage() {
     try {
       setActionLoading(true);
       setActionError("");
-      await axios.post(`/api/admin/vendors/${id}/authorize`);
+      await api.post(`/api/admin/vendors/${id}/authorize`, undefined, { errorHandling: "local" });
       setData((current: any) => ({ ...current, vendorApprovedAt: new Date().toISOString() }));
     } catch (err: any) {
-      setActionError(err?.response?.data?.message || "Could not authorize partner.");
+      setActionError(normalizeApiError(err).message);
     } finally {
       setActionLoading(false);
     }

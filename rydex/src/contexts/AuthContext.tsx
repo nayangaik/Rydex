@@ -11,7 +11,7 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [accessToken, setAccessToken] = useState<string | null>(null);
-  const { userData, isAuthenticated, isAuthInitialized } = useSelector(
+  const { userData, isAuthenticated, isAuthInitialized, isAuthRestoreFailed } = useSelector(
     (state: RootState) => state.user
   );
   const updateAccessToken = useCallback((token: string | null) => setInMemoryAccessToken(token), []);
@@ -28,6 +28,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     userData,
     isAuthenticated,
     isAuthInitialized,
+    isAuthRestoreFailed,
     setAccessToken: updateAccessToken,
     clearAccessToken,
   }), [
@@ -35,6 +36,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     clearAccessToken,
     isAuthenticated,
     isAuthInitialized,
+    isAuthRestoreFailed,
     updateAccessToken,
     userData,
   ]);

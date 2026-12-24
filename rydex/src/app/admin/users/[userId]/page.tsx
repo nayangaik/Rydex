@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import api from "@/lib/api";
+import { normalizeApiError } from "@/lib/apiError";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
@@ -184,12 +186,12 @@ export default function AdminUserDetailPage() {
   async function loadUser() {
     setLoading(true);
     try {
-      const res = await fetch(`/api/admin/users/${encodeURIComponent(userId)}`, { cache: "no-store" });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Could not load user");
+      const { data: body } = await api.get(`/api/admin/users/${encodeURIComponent(userId)}`, {
+        errorHandling: "local",
+      });
       setUser(body);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load user");
+    } catch (e: unknown) {
+      setError(normalizeApiError(e).message);
     } finally {
       setLoading(false);
     }
@@ -199,10 +201,12 @@ export default function AdminUserDetailPage() {
   async function loadAudit() {
     setAuditLoading(true);
     try {
-      const res = await fetch(`/api/admin/users/${encodeURIComponent(userId)}/audit`, { cache: "no-store" });
-      if (res.ok) setAudit(await res.json());
+      const { data } = await api.get(`/api/admin/users/${encodeURIComponent(userId)}/audit`, {
+        errorHandling: "silent",
+      });
+      setAudit(data);
     } catch {
-      /* non-critical */
+      setAudit([]);
     } finally {
       setAuditLoading(false);
     }
@@ -219,18 +223,16 @@ export default function AdminUserDetailPage() {
     setError("");
     setSuccessMsg("");
     try {
-      const res = await fetch(`/api/admin/users/${encodeURIComponent(userId)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status }),
+      await api.patch(`/api/admin/users/${encodeURIComponent(userId)}`, {
+        status,
+      }, {
+        errorHandling: "local",
       });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Could not update account");
       setSuccessMsg(`Account ${status === "suspended" ? "suspended" : "reactivated"} successfully.`);
       await loadUser();
       await loadAudit();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not update account");
+    } catch (e: unknown) {
+      setError(normalizeApiError(e).message);
     } finally {
       setBusy(false);
       setConfirmAction(null);

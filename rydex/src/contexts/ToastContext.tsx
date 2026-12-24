@@ -15,6 +15,7 @@ import React, {
   createContext,
   useCallback,
   useContext,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -76,16 +77,19 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     [dismiss]
   );
 
-  const toast = {
-    success: (message: string, duration?: number) =>
-      show("success", message, duration),
-    error: (message: string, duration?: number) =>
-      show("error", message, duration),
-    info: (message: string, duration?: number) =>
-      show("info", message, duration),
-    warning: (message: string, duration?: number) =>
-      show("warning", message, duration),
-  };
+  const toast = useMemo(
+    () => ({
+      success: (message: string, duration?: number) =>
+        show("success", message, duration),
+      error: (message: string, duration?: number) =>
+        show("error", message, duration),
+      info: (message: string, duration?: number) =>
+        show("info", message, duration),
+      warning: (message: string, duration?: number) =>
+        show("warning", message, duration),
+    }),
+    [show]
+  );
 
   return (
     <ToastContext.Provider value={{ toasts, dismiss, toast }}>
