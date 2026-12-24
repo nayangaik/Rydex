@@ -2,12 +2,20 @@ import 'dotenv/config'
 import express from 'express'
 import prisma from './lib/db.js'
 import authRoutes          from './routes/auth.routes.js'
+import passwordResetRoutes from './routes/passwordReset.routes.js'
 import internalRoutes      from './routes/internal.routes.js'
 
 const app = express()
 app.disable('x-powered-by')
+app.get('/health', async (_req, res) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`
+    res.json({ status: 'ok', service: 'auth-service' })
+  } catch {
+    res.status(503).json({ status: 'unavailable', service: 'auth-service' })
+  }
+})
 app.use(express.json({ limit: '16kb' }))
-
 app.use((req, _res, next) => {
   req.cookies = Object.fromEntries(String(req.headers.cookie || '').split(';').map((part) => {
     const separator = part.indexOf('=')
@@ -16,6 +24,7 @@ app.use((req, _res, next) => {
   next()
 })
 app.use('/api/auth',    authRoutes)
+app.use('/api/auth',    passwordResetRoutes)
 // Internal routes — never exposed to public internet (NGINX blocks /internal/* from outside)
 app.use('/internal',    internalRoutes)
 app.use((_req, res) => res.status(404).json({ success: false, message: 'Auth route not found.' }))
@@ -28,7 +37,6 @@ const missingConfiguration = [
   'JWT_PRIVATE_KEY',
   'JWT_ISSUER',
   'JWT_AUDIENCE',
-  'INTERNAL_SERVICE_TOKEN',
   'EMAIL',
 ].filter((name) => !process.env[name])
 if (!(process.env.EMAIL_PASS || process.env.PASS)) missingConfiguration.push('EMAIL_PASS')

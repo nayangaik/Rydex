@@ -108,24 +108,9 @@ export async function verifyOtp(req, res) {
     }
 
     if (challenge.expiresAt <= now) {
-      clearOtpChallengeCookie(res)
-      if (challenge.purpose === 'RISK_CHALLENGE') clearRiskEvalCookie(res)
-
-      const expiredFlow = {
-        CREDENTIALS_SIGNUP: {
-          action: 'RESTART_SIGNUP',
-          message: 'OTP has expired. Please sign up again to request a new OTP.',
-        },
-        CREDENTIALS_SIGNIN: {
-          action: 'RESTART_SIGNIN',
-          message: 'OTP has expired. Please sign in again to request a new OTP.',
-        },
-      }[challenge.originatingFlowIntent]
-
       return res.status(400).json({
         success: false,
-        ...(expiredFlow ? { action: expiredFlow.action } : {}),
-        message: expiredFlow?.message || 'OTP has expired. Request a new OTP.',
+        message: 'OTP has expired. Request a new OTP.',
       })
     }
 
@@ -155,10 +140,7 @@ export async function verifyOtp(req, res) {
     const isAccountActivation =
       purpose === 'EMAIL_VERIF' &&
       originatingFlow === 'ACCOUNT_ACTIVATION' &&
-      ['CREDENTIALS_SIGNUP', 'CREDENTIALS_SIGNIN'].includes(originatingFlowIntent)
-
-    const isSignInActivation =
-      isAccountActivation && originatingFlowIntent === 'CREDENTIALS_SIGNIN'
+      originatingFlowIntent === 'CREDENTIALS_SIGNUP'
 
     const isAccountRecovery =
       purpose === 'ACCOUNT_RECOVERY' &&
@@ -214,7 +196,7 @@ export async function verifyOtp(req, res) {
     // --------------------------------------------------------
 
     if (isNewSignupEmailVerification || isAccountActivation) {
-      if (user.accountStatus !== 'PENDING' || (user.isVerified === true && !isSignInActivation)) {
+      if (user.accountStatus !== 'PENDING' || user.isVerified === true) {
         return res.status(403).json({
           success: false,
           message: 'Account is not eligible for email verification.',
@@ -236,7 +218,7 @@ export async function verifyOtp(req, res) {
     }
 
     if (isStepUpMfa && originatingFlow === 'EXISTING_SIGNIN') {
-      if (!['ACTIVE', 'PENDING'].includes(user.accountStatus) || !user.isVerified) {
+      if (user.accountStatus !== 'ACTIVE' || !user.isVerified) {
         return res.status(403).json({
           success: false,
           message: 'This account is not eligible for sign-in verification.',
@@ -398,15 +380,7 @@ export async function verifyOtp(req, res) {
           data:  { isVerified: true, emailVerifiedAt: now },
         })
 
-        if (verified.count !== 1) {
-          const currentUser = await tx.identifier.findUnique({
-            where: { id: user.id },
-            select: { accountStatus: true, isVerified: true },
-          })
-          if (!isSignInActivation || currentUser?.accountStatus !== 'PENDING' || !currentUser.isVerified) {
-            throw new Error('ACCOUNT_VERIFICATION_STATE_CHANGED')
-          }
-        }
+        if (verified.count !== 1) throw new Error('ACCOUNT_VERIFICATION_STATE_CHANGED')
 
         // Register device from the persisted challenge fingerprint, not client headers.
         await tx.trustedDevice.upsert({
@@ -489,7 +463,7 @@ export async function verifyOtp(req, res) {
             },
           })
           if (restored.count !== 1) throw new Error('ACCOUNT_NOT_ELIGIBLE_FOR_RECOVERY')
-        } else if (!['ACTIVE', 'PENDING'].includes(freshUser.accountStatus) || (freshUser.mfaLockedUntil && freshUser.mfaLockedUntil > now)) {
+        } else if (freshUser.accountStatus !== 'ACTIVE' || (freshUser.mfaLockedUntil && freshUser.mfaLockedUntil > now)) {
           throw new Error('ACCOUNT_NOT_ELIGIBLE_FOR_RECOVERY')
         } else {
           await tx.identifier.update({
@@ -556,7 +530,6 @@ export async function verifyOtp(req, res) {
     if (['INITIAL_AUTHENTICATION', 'ACCOUNT_ACTIVATION', 'AUTHENTICATED'].includes(result.action)) {
       const auth = await createSessionForUser({
         userId:               result.userId,
-        role:                 result.role,
         deviceFingerprintHash: result.deviceFingerprintHash,
         clientIp:              result.clientIp,
         res,

@@ -337,7 +337,8 @@ exports.Prisma.JsonNullValueFilter = {
 exports.UserRole = exports.$Enums.UserRole = {
   RIDER: 'RIDER',
   VENDOR: 'VENDOR',
-  ADMIN: 'ADMIN'
+  ADMIN: 'ADMIN',
+  SUPPORT: 'SUPPORT'
 };
 
 exports.AuthAccountStatus = exports.$Enums.AuthAccountStatus = {
