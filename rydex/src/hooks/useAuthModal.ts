@@ -12,9 +12,8 @@ import {
 import { useDispatch } from "react-redux";
 import type { AppDispatch } from "@/redux/store";
 import { normalizeApiError } from "@/lib/apiError";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { signIn } from "next-auth/react";
 import type { AuthNextStep, AuthResponse, AuthStep, OtpMode, SignupCredentials } from "@/types/auth.types";
 import { useToast } from "@/contexts/ToastContext";
 
@@ -22,6 +21,34 @@ import { useToast } from "@/contexts/ToastContext";
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const EMPTY_OTP = ["", "", "", "", "", ""];
 const OTP_RESEND_COOLDOWN_SECONDS = 60;
+const GOOGLE_OAUTH_ERRORS: Record<string, string> = {
+  GOOGLE_OAUTH_DENIED: "Google sign-up was cancelled.",
+  GOOGLE_ACCOUNT_CONFLICT: "This Google account cannot be linked to that Rydex account.",
+  GOOGLE_ACCOUNT_RESTRICTED: "This Rydex account cannot sign in.",
+  GOOGLE_MFA_LOCKED: "Sign-in verification is temporarily locked. Please try again later.",
+  GOOGLE_IDENTITY_INVALID: "Google could not verify your account. Please try again.",
+  GOOGLE_AUTHENTICATION_FAILED: "Google sign-up could not be completed. Please try again.",
+  GOOGLE_CALLBACK_INVALID: "Google returned an invalid sign-up response. Please try again.",
+  GOOGLE_TOKEN_EXCHANGE_FAILED: "Google sign-up could not be completed. Please try again.",
+  OAUTH_STATE_INVALID: "This Google sign-up link expired or was already used. Please try again.",
+  OTP_DELIVERY_FAILED: "We could not send a verification code. Please restart Google sign-up.",
+};
+
+function isUserRole(value: string | null): value is NonNullable<AuthResponse["role"]> {
+  return value === "RIDER" || value === "VENDOR" || value === "ADMIN";
+}
+
+function isAccountStatus(
+  value: string | null
+): value is NonNullable<AuthResponse["accountStatus"]> {
+  return (
+    value === "PENDING" ||
+    value === "ACTIVE" ||
+    value === "SUSPENDED" ||
+    value === "BLOCKED" ||
+    value === "DELETED"
+  );
+}
 
 function errorData(error: unknown): AuthResponse {
   const data = normalizeApiError(error).data;
@@ -57,6 +84,7 @@ export function useAuthModal(
   const [passwordRecoveryStage, setPasswordRecoveryStage] = useState<"email" | "otp" | "password" | null>(null);
   const [passwordResetToken, setPasswordResetToken] = useState<string | null>(null);
   const signupCredentials = useRef<SignupCredentials | null>(null);
+  const googleOAuthReturnProcessed = useRef(false);
   const otpRefs = useRef<Array<HTMLInputElement | null>>([]);
   const { setAccessToken, clearAccessToken } = useAuth();
   const dispatch = useDispatch<AppDispatch>();
@@ -119,7 +147,7 @@ export function useAuthModal(
 
   // ─── Auth helpers ─────────────────────────────────────────────────────────
 
-  const finishAuthentication = async (data: AuthResponse) => {
+  const finishAuthentication = useCallback(async (data: AuthResponse) => {
 
     if (!data.accessToken || !data.sessionId || !data.userId || !data.role) {
       toast.error(
@@ -139,6 +167,8 @@ export function useAuthModal(
         name: data.name,
         email: data.email,
         role,
+        accountStatus: data.accountStatus,
+        isVerified: data.isVerified,
       })
     );
     dispatch(setIsAuthenticated(true));
@@ -150,16 +180,16 @@ export function useAuthModal(
     setRecoveryContinuation(false);
     toast.success("Welcome to Rydex! You are now signed in.");
     onClose();
-  };
+  }, [dispatch, onClose, setAccessToken, toast]);
 
-  const showOtpStep = (mode: OtpMode, message: string) => {
+  const showOtpStep = useCallback((mode: OtpMode, message: string) => {
     setOtpMode(mode);
     setStep("otp");
     setOtp(EMPTY_OTP);
     setRecoveryContinuation(false);
     setResendSeconds(OTP_RESEND_COOLDOWN_SECONDS);
     toast.info(message);
-  };
+  }, [toast]);
 
   const applyRegisterResponse = async (status: number, data: AuthResponse) => {
 
@@ -201,6 +231,91 @@ export function useAuthModal(
       "The server returned an unsupported sign-up step. Please try again."
     );
   };
+
+  useEffect(() => {
+    if (!open || googleOAuthReturnProcessed.current) return;
+
+    const query = new URLSearchParams(window.location.search);
+    if (query.get("google_oauth") !== "1") return;
+
+    googleOAuthReturnProcessed.current = true;
+    const fragment = new URLSearchParams(window.location.hash.slice(1));
+    window.history.replaceState({}, document.title, window.location.pathname);
+
+    const error = query.get("error");
+    if (error) {
+      toast.error(
+        GOOGLE_OAUTH_ERRORS[error] || "Google sign-up failed. Please try again."
+      );
+      return;
+    }
+
+    const nextStep = query.get("step");
+    const otpSteps: Partial<Record<string, { mode: OtpMode; message: string }>> = {
+      STEP_UP_MFA_VERIFICATION: {
+        mode: "STEP_UP_MFA",
+        message: "Verify this sign-in with the code sent to your email.",
+      },
+      ACCOUNT_RECOVERY_MFA_VERIFICATION: {
+        mode: "ACCOUNT_RECOVERY_MFA",
+        message: "Verify this sign-in with the code sent to your email.",
+      },
+      EMAIL_VERIFICATION: {
+        mode: "EMAIL_VERIFICATION",
+        message: "Enter the verification code sent to your email.",
+      },
+    };
+
+    if (nextStep) {
+      const otpStep = otpSteps[nextStep];
+      if (otpStep) {
+        showOtpStep(otpStep.mode, otpStep.message);
+      } else {
+        toast.error("Google sign-up returned an unsupported verification step.");
+      }
+      return;
+    }
+
+    const accessToken = fragment.get("accessToken");
+    const role = fragment.get("role");
+    const accountStatus = fragment.get("accountStatus");
+    if (
+      !accessToken ||
+      fragment.get("action") !== "AUTHENTICATED" ||
+      !isUserRole(role) ||
+      !isAccountStatus(accountStatus)
+    ) {
+      toast.error("Google sign-up did not return a valid session. Please try again.");
+      return;
+    }
+
+    const data: AuthResponse = {
+      success: fragment.get("success") === "true",
+      message: fragment.get("message") || undefined,
+      action: fragment.get("action") || undefined,
+      accessToken,
+      sessionId: fragment.get("sessionId") || undefined,
+      userId: fragment.get("userId") || undefined,
+      name: fragment.get("name") || undefined,
+      email: fragment.get("email") || undefined,
+      role,
+      accountStatus,
+      isVerified: fragment.get("isVerified") === "true",
+    };
+
+    if (
+      !data.sessionId ||
+      !data.userId ||
+      !data.email ||
+      data.accountStatus !== "ACTIVE" ||
+      data.isVerified !== true
+    ) {
+      toast.error("Google sign-up returned incomplete account details. Please sign in again.");
+      return;
+    }
+
+    void finishAuthentication(data);
+  }, [finishAuthentication, open, showOtpStep, toast]);
 
   // ─── Handlers ─────────────────────────────────────────────────────────────
 
@@ -245,18 +360,34 @@ export function useAuthModal(
     }
   };
 
-  const handleGoogleLogin = async () => {
-    setLoading(true);
-    try {
-      await signIn("google");
-    } catch (error: unknown) {
-      toast.error(
-        error instanceof Error ? error.message : "Google sign-in failed."
-      );
-    } finally {
-      setLoading(false);
+const handleGoogleLogin = async () => {
+
+  setLoading(true);
+
+  try {
+    const response = await api.get<{ authorizationUrl?: string }>("/api/auth/google", {
+      params: {
+        intent: "GOOGLE_OAUTH_SIGNUP",
+      },
+    });
+
+    const { authorizationUrl } = response.data;
+
+    if (!authorizationUrl) {
+      throw new Error("Google authorization URL was not received.");
     }
-  };
+
+    window.location.assign(authorizationUrl);
+  } catch (error: unknown) {
+    setLoading(false);
+
+    toast.error(
+      error instanceof Error
+        ? error.message
+        : "Google sign-up failed."
+    );
+  }
+};
 
   const startPasswordRecovery = () => { setPasswordRecoveryStage("email"); setPasswordResetToken(null); };
   const sendPasswordRecoveryCode = async (value: string) => {
@@ -366,6 +497,10 @@ export function useAuthModal(
     }
     if (data.nextStep === "STEP_UP_MFA_VERIFICATION") {
       showOtpStep("STEP_UP_MFA", data.message || "Verify this device to finish signing in.");
+      return;
+    }
+    if (data.nextStep === "ACCOUNT_RECOVERY_MFA_VERIFICATION") {
+      showOtpStep("ACCOUNT_RECOVERY_MFA", data.message || "Verify account ownership to continue signing in.");
       return;
     }
     switch (data.nextStep) {

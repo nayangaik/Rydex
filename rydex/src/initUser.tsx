@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import AuthModal from "@/components/auth/AuthModal";
 import useGetMe from "@/hooks/useGetMe";
 
@@ -12,6 +12,12 @@ export default function InitUser() {
   const [signInOpen, setSignInOpen] = useState(false);
   const openSignIn = useCallback(() => setSignInOpen(true), []);
   useGetMe(openSignIn);
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("google_oauth") === "1") {
+      setSignInOpen(true);
+    }
+  }, []);
 
   return (
     <AuthModal open={signInOpen} onClose={() => setSignInOpen(false)} />

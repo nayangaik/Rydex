@@ -42,6 +42,7 @@ export type UserRole = "RIDER" | "VENDOR" | "ADMIN";
 
 /** Unified shape of every response from the auth-service REST endpoints. */
 export type AuthResponse = {
+  success?: boolean;
   nextStep?: AuthNextStep;
   accessToken?: string;
   sessionId?: string;
@@ -49,6 +50,8 @@ export type AuthResponse = {
   name?: string;
   email?: string;
   role?: UserRole;
+  accountStatus?: "PENDING" | "ACTIVE" | "SUSPENDED" | "BLOCKED" | "DELETED";
+  isVerified?: boolean;
   message?: string;
   action?: string;
   attemptsRemaining?: number;
@@ -109,6 +112,8 @@ export interface UserData {
   name?: string;
   email?: string;
   role?: UserRole;
+  accountStatus?: "PENDING" | "ACTIVE" | "SUSPENDED" | "BLOCKED" | "DELETED";
+  isVerified?: boolean;
   image?: string | null;
   vendorOnboardingStep?: number;
   vendorStatus?: "pending" | "approved" | "rejected";

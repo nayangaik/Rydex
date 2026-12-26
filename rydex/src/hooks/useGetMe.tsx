@@ -28,9 +28,20 @@ type CurrentUserResponse = {
 function useGetMe(onSignInRequired: () => void) {
   const dispatch = useDispatch<AppDispatch>()
   const { toast } = useToast()
+  const isGoogleOAuthReturn =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('google_oauth') === '1'
 
   useEffect(() => {
     let cancelled = false
+
+    if (isGoogleOAuthReturn) {
+      dispatch(setAuthRestoreFailed(false))
+      dispatch(setAuthInitialized(true))
+      return () => {
+        cancelled = true
+      }
+    }
 
     const fetchUser = async () => {
       try {
@@ -91,7 +102,7 @@ function useGetMe(onSignInRequired: () => void) {
     return () => {
       cancelled = true
     }
-  }, [dispatch, onSignInRequired, toast])
+  }, [dispatch, isGoogleOAuthReturn, onSignInRequired, toast])
 }
 
 export default useGetMe

@@ -12,7 +12,7 @@ import { normalizeApiError, type ApiError } from "@/lib/apiError";
 const DEVICE_ID_KEY = "rydex.deviceId";
 const AUTH_PATH = "/api/auth/";
 const AUTH_FLOW_REQUEST =
-  /\/api\/auth\/(?:register|signin|verify-otp|resend-otp|refresh|forgot-password|verify-password-reset-otp|reset-password)\/?(?:\?|$)/;
+  /\/api\/auth\/(?:register|signin|google|verify-otp|resend-otp|refresh|forgot-password|verify-password-reset-otp|reset-password)\/?(?:\?|$)/;
 const PROTECTED_GATEWAY_PATHS = [
   "/api/auth/me",
   "/api/auth/logout",
