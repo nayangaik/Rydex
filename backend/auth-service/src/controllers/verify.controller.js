@@ -155,10 +155,11 @@ export async function verifyOtp(req, res) {
     const isAccountActivation =
       purpose === 'EMAIL_VERIF' &&
       originatingFlow === 'ACCOUNT_ACTIVATION' &&
-      ['CREDENTIALS_SIGNUP', 'CREDENTIALS_SIGNIN'].includes(originatingFlowIntent)
+      ['CREDENTIALS_SIGNUP', 'CREDENTIALS_SIGNIN', 'GOOGLE_OAUTH_SIGNUP'].includes(originatingFlowIntent)
 
     const isSignInActivation =
-      isAccountActivation && originatingFlowIntent === 'CREDENTIALS_SIGNIN'
+      isAccountActivation &&
+      ['CREDENTIALS_SIGNIN', 'GOOGLE_OAUTH_SIGNUP'].includes(originatingFlowIntent)
 
     const isAccountRecovery =
       purpose === 'ACCOUNT_RECOVERY' &&
@@ -168,7 +169,7 @@ export async function verifyOtp(req, res) {
     const isStepUpMfa =
       purpose === 'STEP_UP_MFA' &&
       ['EXISTING_SIGNIN', 'ACCOUNT_RECOVERY'].includes(originatingFlow) &&
-      originatingFlowIntent === 'CREDENTIALS_SIGNIN'
+      ['CREDENTIALS_SIGNIN', 'GOOGLE_OAUTH_SIGNUP'].includes(originatingFlowIntent)
 
     if (
       !isRiskChallenge &&
@@ -529,6 +530,8 @@ export async function verifyOtp(req, res) {
           name: freshUser.name,
           email: freshUser.email,
           role: freshUser.role,
+          accountStatus: originatingFlow === 'ACCOUNT_RECOVERY' ? 'ACTIVE' : freshUser.accountStatus,
+          isVerified: freshUser.isVerified,
           deviceFingerprintHash: challenge.deviceFingerprintHash,
           clientIp: challenge.requestIp,
         }
@@ -561,6 +564,10 @@ export async function verifyOtp(req, res) {
         clientIp:              result.clientIp,
         res,
       })
+      const authenticatedUser = await prisma.identifier.findUnique({
+        where: { id: result.userId },
+        select: { accountStatus: true, isVerified: true },
+      })
 
       clearOtpChallengeCookie(res)
       clearRiskEvalCookie(res)
@@ -574,6 +581,8 @@ export async function verifyOtp(req, res) {
         name:        result.name,
         email:       result.email,
         role:        result.role,
+        accountStatus: authenticatedUser?.accountStatus,
+        isVerified:  authenticatedUser?.isVerified,
         accessToken: auth.accessToken,
         sessionId:   auth.sessionId,
         nextStep:    'AUTHENTICATED',

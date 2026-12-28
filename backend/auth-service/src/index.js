@@ -1,4 +1,4 @@
-import 'dotenv/config'
+import './env.js'
 import express from 'express'
 import prisma from './lib/db.js'
 import authRoutes          from './routes/auth.routes.js'

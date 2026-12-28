@@ -1,4 +1,4 @@
-import 'dotenv/config'
+import '../env.js'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import prisma from '../lib/db.js'

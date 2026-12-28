@@ -1,4 +1,4 @@
-import 'dotenv/config'
+import '../env.js'
 import { createHash, createHmac, createSign, randomInt, randomBytes, randomUUID } from 'node:crypto'
 import prisma from './db.js'
 
@@ -50,6 +50,10 @@ export async function writeSignupAudit() {}
 
 export async function createSessionForUser({ userId, role, deviceFingerprintHash, clientIp, res }) {
   const now = new Date()
+  await prisma.identifier.updateMany({
+    where: { id: userId, accountStatus: 'PENDING', isVerified: true },
+    data: { accountStatus: 'ACTIVE', updatedAt: now },
+  })
   const trusted = await prisma.trustedDevice.findUnique({ where: { userId_deviceFingerprintHash: { userId, deviceFingerprintHash } } })
   const refresh = randomBytes(32).toString('hex')
   const session = await prisma.userSession.create({ data: {

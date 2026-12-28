@@ -286,6 +286,7 @@ exports.Prisma.OauthIdentityScalarFieldEnum = {
   userId: 'userId',
   provider: 'provider',
   providerUserId: 'providerUserId',
+  googleSub: 'googleSub',
   providerEmail: 'providerEmail',
   providerEmailVerified: 'providerEmailVerified',
   providerName: 'providerName',

@@ -11293,6 +11293,7 @@ export namespace Prisma {
     userId: string | null
     provider: $Enums.OauthProvider | null
     providerUserId: string | null
+    googleSub: string | null
     providerEmail: string | null
     providerEmailVerified: boolean | null
     providerName: string | null
@@ -11307,6 +11308,7 @@ export namespace Prisma {
     userId: string | null
     provider: $Enums.OauthProvider | null
     providerUserId: string | null
+    googleSub: string | null
     providerEmail: string | null
     providerEmailVerified: boolean | null
     providerName: string | null
@@ -11321,6 +11323,7 @@ export namespace Prisma {
     userId: number
     provider: number
     providerUserId: number
+    googleSub: number
     providerEmail: number
     providerEmailVerified: number
     providerName: number
@@ -11337,6 +11340,7 @@ export namespace Prisma {
     userId?: true
     provider?: true
     providerUserId?: true
+    googleSub?: true
     providerEmail?: true
     providerEmailVerified?: true
     providerName?: true
@@ -11351,6 +11355,7 @@ export namespace Prisma {
     userId?: true
     provider?: true
     providerUserId?: true
+    googleSub?: true
     providerEmail?: true
     providerEmailVerified?: true
     providerName?: true
@@ -11365,6 +11370,7 @@ export namespace Prisma {
     userId?: true
     provider?: true
     providerUserId?: true
+    googleSub?: true
     providerEmail?: true
     providerEmailVerified?: true
     providerName?: true
@@ -11452,6 +11458,7 @@ export namespace Prisma {
     userId: string
     provider: $Enums.OauthProvider
     providerUserId: string
+    googleSub: string | null
     providerEmail: string
     providerEmailVerified: boolean
     providerName: string | null
@@ -11483,6 +11490,7 @@ export namespace Prisma {
     userId?: boolean
     provider?: boolean
     providerUserId?: boolean
+    googleSub?: boolean
     providerEmail?: boolean
     providerEmailVerified?: boolean
     providerName?: boolean
@@ -11498,6 +11506,7 @@ export namespace Prisma {
     userId?: boolean
     provider?: boolean
     providerUserId?: boolean
+    googleSub?: boolean
     providerEmail?: boolean
     providerEmailVerified?: boolean
     providerName?: boolean
@@ -11513,6 +11522,7 @@ export namespace Prisma {
     userId?: boolean
     provider?: boolean
     providerUserId?: boolean
+    googleSub?: boolean
     providerEmail?: boolean
     providerEmailVerified?: boolean
     providerName?: boolean
@@ -11539,6 +11549,7 @@ export namespace Prisma {
       userId: string
       provider: $Enums.OauthProvider
       providerUserId: string
+      googleSub: string | null
       providerEmail: string
       providerEmailVerified: boolean
       providerName: string | null
@@ -11944,6 +11955,7 @@ export namespace Prisma {
     readonly userId: FieldRef<"OauthIdentity", 'String'>
     readonly provider: FieldRef<"OauthIdentity", 'OauthProvider'>
     readonly providerUserId: FieldRef<"OauthIdentity", 'String'>
+    readonly googleSub: FieldRef<"OauthIdentity", 'String'>
     readonly providerEmail: FieldRef<"OauthIdentity", 'String'>
     readonly providerEmailVerified: FieldRef<"OauthIdentity", 'Boolean'>
     readonly providerName: FieldRef<"OauthIdentity", 'String'>
@@ -13501,6 +13513,7 @@ export namespace Prisma {
     userId: 'userId',
     provider: 'provider',
     providerUserId: 'providerUserId',
+    googleSub: 'googleSub',
     providerEmail: 'providerEmail',
     providerEmailVerified: 'providerEmailVerified',
     providerName: 'providerName',
@@ -14857,6 +14870,7 @@ export namespace Prisma {
     userId?: UuidFilter<"OauthIdentity"> | string
     provider?: EnumOauthProviderFilter<"OauthIdentity"> | $Enums.OauthProvider
     providerUserId?: StringFilter<"OauthIdentity"> | string
+    googleSub?: StringNullableFilter<"OauthIdentity"> | string | null
     providerEmail?: StringFilter<"OauthIdentity"> | string
     providerEmailVerified?: BoolFilter<"OauthIdentity"> | boolean
     providerName?: StringNullableFilter<"OauthIdentity"> | string | null
@@ -14872,6 +14886,7 @@ export namespace Prisma {
     userId?: SortOrder
     provider?: SortOrder
     providerUserId?: SortOrder
+    googleSub?: SortOrderInput | SortOrder
     providerEmail?: SortOrder
     providerEmailVerified?: SortOrder
     providerName?: SortOrderInput | SortOrder
@@ -14892,6 +14907,7 @@ export namespace Prisma {
     userId?: UuidFilter<"OauthIdentity"> | string
     provider?: EnumOauthProviderFilter<"OauthIdentity"> | $Enums.OauthProvider
     providerUserId?: StringFilter<"OauthIdentity"> | string
+    googleSub?: StringNullableFilter<"OauthIdentity"> | string | null
     providerEmail?: StringFilter<"OauthIdentity"> | string
     providerEmailVerified?: BoolFilter<"OauthIdentity"> | boolean
     providerName?: StringNullableFilter<"OauthIdentity"> | string | null
@@ -14907,6 +14923,7 @@ export namespace Prisma {
     userId?: SortOrder
     provider?: SortOrder
     providerUserId?: SortOrder
+    googleSub?: SortOrderInput | SortOrder
     providerEmail?: SortOrder
     providerEmailVerified?: SortOrder
     providerName?: SortOrderInput | SortOrder
@@ -14927,6 +14944,7 @@ export namespace Prisma {
     userId?: UuidWithAggregatesFilter<"OauthIdentity"> | string
     provider?: EnumOauthProviderWithAggregatesFilter<"OauthIdentity"> | $Enums.OauthProvider
     providerUserId?: StringWithAggregatesFilter<"OauthIdentity"> | string
+    googleSub?: StringNullableWithAggregatesFilter<"OauthIdentity"> | string | null
     providerEmail?: StringWithAggregatesFilter<"OauthIdentity"> | string
     providerEmailVerified?: BoolWithAggregatesFilter<"OauthIdentity"> | boolean
     providerName?: StringNullableWithAggregatesFilter<"OauthIdentity"> | string | null
@@ -16182,6 +16200,7 @@ export namespace Prisma {
     id?: string
     provider?: $Enums.OauthProvider
     providerUserId: string
+    googleSub?: string | null
     providerEmail: string
     providerEmailVerified?: boolean
     providerName?: string | null
@@ -16197,6 +16216,7 @@ export namespace Prisma {
     userId: string
     provider?: $Enums.OauthProvider
     providerUserId: string
+    googleSub?: string | null
     providerEmail: string
     providerEmailVerified?: boolean
     providerName?: string | null
@@ -16210,6 +16230,7 @@ export namespace Prisma {
     id?: StringFieldUpdateOperationsInput | string
     provider?: EnumOauthProviderFieldUpdateOperationsInput | $Enums.OauthProvider
     providerUserId?: StringFieldUpdateOperationsInput | string
+    googleSub?: NullableStringFieldUpdateOperationsInput | string | null
     providerEmail?: StringFieldUpdateOperationsInput | string
     providerEmailVerified?: BoolFieldUpdateOperationsInput | boolean
     providerName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -16225,6 +16246,7 @@ export namespace Prisma {
     userId?: StringFieldUpdateOperationsInput | string
     provider?: EnumOauthProviderFieldUpdateOperationsInput | $Enums.OauthProvider
     providerUserId?: StringFieldUpdateOperationsInput | string
+    googleSub?: NullableStringFieldUpdateOperationsInput | string | null
     providerEmail?: StringFieldUpdateOperationsInput | string
     providerEmailVerified?: BoolFieldUpdateOperationsInput | boolean
     providerName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -16239,6 +16261,7 @@ export namespace Prisma {
     userId: string
     provider?: $Enums.OauthProvider
     providerUserId: string
+    googleSub?: string | null
     providerEmail: string
     providerEmailVerified?: boolean
     providerName?: string | null
@@ -16252,6 +16275,7 @@ export namespace Prisma {
     id?: StringFieldUpdateOperationsInput | string
     provider?: EnumOauthProviderFieldUpdateOperationsInput | $Enums.OauthProvider
     providerUserId?: StringFieldUpdateOperationsInput | string
+    googleSub?: NullableStringFieldUpdateOperationsInput | string | null
     providerEmail?: StringFieldUpdateOperationsInput | string
     providerEmailVerified?: BoolFieldUpdateOperationsInput | boolean
     providerName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -16266,6 +16290,7 @@ export namespace Prisma {
     userId?: StringFieldUpdateOperationsInput | string
     provider?: EnumOauthProviderFieldUpdateOperationsInput | $Enums.OauthProvider
     providerUserId?: StringFieldUpdateOperationsInput | string
+    googleSub?: NullableStringFieldUpdateOperationsInput | string | null
     providerEmail?: StringFieldUpdateOperationsInput | string
     providerEmailVerified?: BoolFieldUpdateOperationsInput | boolean
     providerName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -17547,6 +17572,7 @@ export namespace Prisma {
     userId?: SortOrder
     provider?: SortOrder
     providerUserId?: SortOrder
+    googleSub?: SortOrder
     providerEmail?: SortOrder
     providerEmailVerified?: SortOrder
     providerName?: SortOrder
@@ -17561,6 +17587,7 @@ export namespace Prisma {
     userId?: SortOrder
     provider?: SortOrder
     providerUserId?: SortOrder
+    googleSub?: SortOrder
     providerEmail?: SortOrder
     providerEmailVerified?: SortOrder
     providerName?: SortOrder
@@ -17575,6 +17602,7 @@ export namespace Prisma {
     userId?: SortOrder
     provider?: SortOrder
     providerUserId?: SortOrder
+    googleSub?: SortOrder
     providerEmail?: SortOrder
     providerEmailVerified?: SortOrder
     providerName?: SortOrder
@@ -19490,6 +19518,7 @@ export namespace Prisma {
     id?: string
     provider?: $Enums.OauthProvider
     providerUserId: string
+    googleSub?: string | null
     providerEmail: string
     providerEmailVerified?: boolean
     providerName?: string | null
@@ -19503,6 +19532,7 @@ export namespace Prisma {
     id?: string
     provider?: $Enums.OauthProvider
     providerUserId: string
+    googleSub?: string | null
     providerEmail: string
     providerEmailVerified?: boolean
     providerName?: string | null
@@ -19811,6 +19841,7 @@ export namespace Prisma {
     userId?: UuidFilter<"OauthIdentity"> | string
     provider?: EnumOauthProviderFilter<"OauthIdentity"> | $Enums.OauthProvider
     providerUserId?: StringFilter<"OauthIdentity"> | string
+    googleSub?: StringNullableFilter<"OauthIdentity"> | string | null
     providerEmail?: StringFilter<"OauthIdentity"> | string
     providerEmailVerified?: BoolFilter<"OauthIdentity"> | boolean
     providerName?: StringNullableFilter<"OauthIdentity"> | string | null
@@ -22179,6 +22210,7 @@ export namespace Prisma {
     id?: string
     provider?: $Enums.OauthProvider
     providerUserId: string
+    googleSub?: string | null
     providerEmail: string
     providerEmailVerified?: boolean
     providerName?: string | null
@@ -22524,6 +22556,7 @@ export namespace Prisma {
     id?: StringFieldUpdateOperationsInput | string
     provider?: EnumOauthProviderFieldUpdateOperationsInput | $Enums.OauthProvider
     providerUserId?: StringFieldUpdateOperationsInput | string
+    googleSub?: NullableStringFieldUpdateOperationsInput | string | null
     providerEmail?: StringFieldUpdateOperationsInput | string
     providerEmailVerified?: BoolFieldUpdateOperationsInput | boolean
     providerName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -22537,6 +22570,7 @@ export namespace Prisma {
     id?: StringFieldUpdateOperationsInput | string
     provider?: EnumOauthProviderFieldUpdateOperationsInput | $Enums.OauthProvider
     providerUserId?: StringFieldUpdateOperationsInput | string
+    googleSub?: NullableStringFieldUpdateOperationsInput | string | null
     providerEmail?: StringFieldUpdateOperationsInput | string
     providerEmailVerified?: BoolFieldUpdateOperationsInput | boolean
     providerName?: NullableStringFieldUpdateOperationsInput | string | null
@@ -22550,6 +22584,7 @@ export namespace Prisma {
     id?: StringFieldUpdateOperationsInput | string
     provider?: EnumOauthProviderFieldUpdateOperationsInput | $Enums.OauthProvider
     providerUserId?: StringFieldUpdateOperationsInput | string
+    googleSub?: NullableStringFieldUpdateOperationsInput | string | null
     providerEmail?: StringFieldUpdateOperationsInput | string
     providerEmailVerified?: BoolFieldUpdateOperationsInput | boolean
     providerName?: NullableStringFieldUpdateOperationsInput | string | null

@@ -15,6 +15,7 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+  url      = env("DATABASE_URL")
   // Connection URL is configured in prisma.config.ts.
 }
 
@@ -425,6 +426,7 @@ model OauthIdentity {
   userId                String          @map("user_id") @db.Uuid
   provider              OauthProvider   @default(GOOGLE)
   providerUserId        String          @map("provider_user_id") @db.VarChar(255)
+  googleSub             String?         @map("google_sub") @db.VarChar(255)
   providerEmail         String          @map("provider_email") @db.VarChar(255)
   providerEmailVerified Boolean         @default(true) @map("provider_email_verified")
   providerName          String?         @map("provider_name") @db.VarChar(120)

@@ -1,4 +1,4 @@
-import 'dotenv/config'
+import '../env.js'
 import nodemailer from 'nodemailer'
 
 const transporter = nodemailer.createTransport({

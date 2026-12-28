@@ -6,7 +6,7 @@
  * Run:  npx prisma generate --schema prisma/schema.prisma
  */
 
-import 'dotenv/config'
+import '../env.js'
 import { PrismaClient } from '../generated/prisma/index.js'
 
 const globalForPrisma = globalThis

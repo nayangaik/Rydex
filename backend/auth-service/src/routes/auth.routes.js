@@ -7,6 +7,10 @@ import { resendOtp } from '../controllers/resendOtp.controller.js'
 import { refresh } from '../controllers/refresh.controller.js'
 import { getMe } from '../controllers/me.controller.js'
 import { logout } from '../controllers/logout.controller.js'
+import {
+  handleGoogleOAuthCallback,
+  initiateGoogleOAuth,
+} from '../controllers/google.controller.js'
 import { requireInternalActor } from '../middleware/internal.js'
 import {
   forgotPassword,
@@ -25,6 +29,8 @@ router.post('/logout', requireInternalActor, logout)
 router.post('/forgot-password', forgotPassword)
 router.post('/verify-password-reset-otp', verifyPasswordResetOtp)
 router.post('/reset-password', resetPassword)
+router.get('/google', initiateGoogleOAuth)
+router.get('/callback/google', handleGoogleOAuthCallback)
 /* ── OTP verification ───────────────────────────────────────────── */
 router.post('/verify-otp',  verifyOtp)  // POST /api/auth/verify-otp
 router.post('/resend-otp',  resendOtp)  // POST /api/auth/resend-otp
