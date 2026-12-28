@@ -18,7 +18,7 @@ export function createApp() {
   // Keep the proxy before body parsers so upstream request bodies remain streamable.
   app.use('/api/auth', rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 30,
+    max: 60,
     standardHeaders: true,
     legacyHeaders: false,
     message: { message: 'Too many requests. Please try again in 15 minutes.' },
