@@ -84,6 +84,7 @@ resource "aws_ecs_task_definition" "gateway" {
     environment = [
       { name = "NODE_ENV", value = "production" },
       { name = "PORT", value = "5000" },
+      { name = "TRUST_PROXY_HOPS", value = var.config.enable_cloudfront ? "2" : "1" },
       { name = "AUTH_SERVICE_URL", value = "http://auth.${aws_service_discovery_private_dns_namespace.main.name}:5001" }
     ]
     healthCheck = {

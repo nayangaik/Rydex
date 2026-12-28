@@ -5,8 +5,30 @@ import rateLimit from 'express-rate-limit'
 import { setupProxy } from './proxy.js'
 import healthRoutes from './routes/health.routes.js'
 
+function getTrustProxyHops() {
+  const configuredHops = process.env.TRUST_PROXY_HOPS
+  if (configuredHops === undefined || configuredHops.trim() === '') return 0
+
+  const hops = Number(configuredHops)
+  if (!Number.isSafeInteger(hops) || hops < 0) {
+    throw new Error('TRUST_PROXY_HOPS must be a non-negative integer')
+  }
+  return hops
+}
+
 export function createApp() {
   const app = express()
+  const trustProxyHops = getTrustProxyHops()
+  app.set('trust proxy', trustProxyHops)
+  if (trustProxyHops === 0) {
+    app.use((req, _res, next) => {
+      delete req.headers['x-forwarded-for']
+      delete req.headers['x-forwarded-proto']
+      delete req.headers['x-forwarded-host']
+      next()
+    })
+  }
+
   const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:3000')
     .split(',')
     .map((origin) => origin.trim())

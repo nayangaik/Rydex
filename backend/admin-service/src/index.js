@@ -4,6 +4,7 @@ import cors from 'cors'
 import prisma from '../../shared/database/index.js'
 
 const app = express()
+app.set('trust proxy', 1)
 const PORT = process.env.PORT || 5007
 const VALID_ROLES = new Set(['RIDER', 'VENDOR', 'ADMIN'])
 

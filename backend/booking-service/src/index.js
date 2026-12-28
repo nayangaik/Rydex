@@ -5,6 +5,7 @@ import prisma from '../../shared/database/index.js'
 import { canTransition, allowedPreviousStatuses } from './lib/bookingTransitions.js'
 
 const app = express()
+app.set('trust proxy', 1)
 const PORT = Number(process.env.PORT || 5004)
 app.use(express.json({ limit: '1mb' }))
 

@@ -42,11 +42,17 @@ export function setupProxy(app) {
       timeout: timeoutMs,
       on: {
         proxyReq: (proxyReq, req) => {
-          // Never trust identity or service-auth headers supplied by a browser.
+          // Replace client-supplied identity and forwarding headers with values resolved at the gateway.
           proxyReq.removeHeader('x-user-id')
           proxyReq.removeHeader('x-user-role')
           proxyReq.removeHeader('x-session-id')
           proxyReq.removeHeader('x-internal-service-token')
+          proxyReq.removeHeader('x-forwarded-for')
+          proxyReq.removeHeader('x-forwarded-proto')
+          proxyReq.removeHeader('x-forwarded-host')
+          proxyReq.setHeader('x-forwarded-for', req.ip)
+          proxyReq.setHeader('x-forwarded-proto', req.protocol)
+          proxyReq.setHeader('x-forwarded-host', req.hostname)
           if (protectedRequest && req.actor) {
             proxyReq.setHeader('x-user-id', req.actor.userId)
             proxyReq.setHeader('x-user-role', req.actor.role)
